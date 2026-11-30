@@ -1,3 +1,4 @@
+import { CFG_DEFAULTS } from '../b1/schema.js';
 // Cadastros: ativos, famílias, regras de cobrança e consultas ao B1 (clientes e itens).
 import { DOM } from '../b1/schema.js';
 import { badRequest, conflict, notFound } from '../lib/util.js';
@@ -148,6 +149,8 @@ export default async function cadastroRoutes(app, { deps }) {
   app.get('/lookup/items', async (req) => repos.items.search(str(req.query.q, 60)));
   app.get('/settings/public', async () => {
     const c = await repos.settings.all();
-    return { EMPRESA: c.EMPRESA || '', CHK_EQP: c.CHK_EQP || '', CHK_VEI: c.CHK_VEI || '', DIAS_ALERTA_FAT: c.DIAS_ALERTA_FAT || '7', ITEM_SERVICO: c.ITEM_SERVICO || 'SLOC800' };
+    const lista = (k) => String(c[k] ?? CFG_DEFAULTS[k] ?? '').split(';').map((s) => s.trim()).filter(Boolean);
+    return { EMPRESA: c.EMPRESA || '', CHK_EQP: c.CHK_EQP || '', CHK_VEI: c.CHK_VEI || '', DIAS_ALERTA_FAT: c.DIAS_ALERTA_FAT || '7', ITEM_SERVICO: c.ITEM_SERVICO || 'SLOC800',
+      EQUIPES: lista('EQUIPES'), REGIOES: lista('REGIOES'), INDICES: lista('INDICES'), REAJ_AUTO: c.REAJ_AUTO || 'N', CHAMADO_PUBLICO: c.CHAMADO_PUBLICO || 'S' };
   });
 }

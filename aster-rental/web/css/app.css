@@ -232,3 +232,7 @@ button.pt-item:hover{background:#EEF6FA}
 .alertas{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 .alertas .al{border-left:4px solid #C25113;background:#FFF7EE;padding:8px 10px;border-radius:4px;cursor:pointer}
 .alertas .al.ok{border-left-color:#2E7D4F;background:#F1F8F3}
+/* versão 7 */
+#modal.largo select[data-k=tipo]{min-width:200px}
+#modal.largo select[data-k=motivo],#modal.largo input[data-k=obs]{width:100%;min-width:180px}
+#modal.largo input[data-k=obs]{margin-top:4px}

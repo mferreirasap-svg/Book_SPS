@@ -26,6 +26,7 @@ import * as apontamentos from './views/apontamentos.js';
 import * as veiculos from './views/veiculos.js';
 import * as manutencao from './views/manutencao.js';
 import * as mapa from './views/mapa.js';
+import * as carteira from './views/carteira.js';
 import { abrirPortal } from './portal.js';
 
 iniciarNumerosBR();
@@ -39,6 +40,7 @@ const VIEWS = [
   { key: 'leituras', title: 'Leituras', perm: 'leituras.ver', mod: leituras },
   { key: 'apontamentos', title: 'Horas do operador', perm: ['mo.apontar', 'mo.aprovar'], mod: apontamentos },
   { key: 'faturamento', title: 'Faturamento', perm: 'faturamento.ver', mod: faturamento },
+  { key: 'carteira', title: 'Carteira e reajustes', perm: ['carteira.ver', 'reajuste.aplicar'], mod: carteira },
   { key: 'multas', title: 'Multas', perm: 'multas.ver', mod: multas },
   { sec: 'Pós-venda' },
   { key: 'chamados', title: 'Chamados', perm: 'chamados.ver', mod: chamados },
@@ -246,8 +248,8 @@ window.addEventListener('unhandledrejection', (e) => {
 const pesq = /^#\/pesquisa\/([a-z0-9-]{8,40})$/.exec(location.hash);
 // Portal do cliente (#portal) e etiqueta QR do equipamento (#qr-<código>): também sem o login interno.
 const qr = /^#qr-([a-z0-9]{8,40})$/.exec(location.hash);
-if (location.hash === '#portal' || qr) {
-  abrirPortal(qr ? { qr: qr[1] } : {});
+if (location.hash === '#portal' || location.hash === '#chamado' || qr) {
+  abrirPortal(qr ? { qr: qr[1] } : location.hash === '#chamado' ? { solicitar: true } : {});
 } else if (pesq) {
   $('#login').hidden = true;
   $('#app').hidden = true;

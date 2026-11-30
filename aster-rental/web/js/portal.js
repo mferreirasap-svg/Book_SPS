@@ -47,6 +47,7 @@ export function abrirPortal(opts = {}) {
   raiz.hidden = false;
   fotos = [];
   if (opts.qr) return telaQR(opts.qr);
+  if (opts.solicitar) return telaSolicitar();
   token = ls.get();
   estado = { aba: 'chamados', chamado: null };
   return token ? inicio() : entrar();
@@ -83,6 +84,7 @@ function entrar(aviso = '') {
     <label style="margin-top:10px">Código de acesso</label><input id="ptCod" autocomplete="one-time-code" placeholder="enviado pela locadora">
     <div id="ptMsg">${aviso ? `<div class="msg warn">${esc(aviso)}</div>` : ''}</div>
     <button type="button" class="primary" data-pt="entrar" style="width:100%;margin-top:12px">Entrar</button>
+    <button type="button" class="mini" data-pt="solicitar" style="margin-top:12px">Ainda não é cliente? Fale com a locadora</button>
     <p class="sub" style="margin-top:12px">Não tem acesso? Peça à locadora o código para o seu e-mail.${aoSair ? ' <b>Demonstração:</b> marcos@serraazul.example · código SERRA2026' : ''}</p></div>`);
   setTimeout(() => document.querySelector('#ptEmail')?.focus(), 50);
 }
@@ -207,6 +209,21 @@ async function telaExtrato({ ctr, comp }) {
     <tr><td colspan="3"><b>Total</b></td><td class="num"><b>${brl(e.valor)}</b></td></tr></tbody></table></div></div>`;
 }
 
+/* ---------------- solicitação de quem ainda não é cliente (sem login) ---------------- */
+
+function telaSolicitar() {
+  moldura(`<div class="card pt-login" style="max-width:560px"><h2>Fale com a locadora</h2>
+    <p class="sub">Precisa de um equipamento, de um orçamento ou de assistência técnica? Deixe seus dados e retornamos.</p>
+    <div class="grid"><div class="span2"><label>Empresa ou nome</label><input id="sEmp" maxlength="100"></div>
+      <div><label>CNPJ ou CPF (opcional)</label><input id="sCnpj" maxlength="20"></div><div><label>Seu nome</label><input id="sNome" maxlength="100"></div>
+      <div><label>Telefone / WhatsApp</label><input id="sFone" maxlength="30" inputmode="tel"></div><div><label>E-mail</label><input id="sMail" type="email" maxlength="100"></div>
+      <div class="span2"><label>Assunto</label><select id="sTipo"><option value="DUV">Orçamento / informação</option><option value="MAN">Assistência técnica</option><option value="REC">Reclamação</option></select></div>
+      <div class="span2"><label>Conte o que precisa</label><textarea id="sDesc" rows="4" maxlength="2000"></textarea></div>
+      <input id="sSite" tabindex="-1" autocomplete="off" style="position:absolute;left:-5000px" aria-hidden="true"></div>
+    <div id="ptMsg"></div><button type="button" class="primary" data-pt="enviarSol" style="width:100%;margin-top:12px">Enviar</button>
+    ${aoSair ? '' : '<button type="button" class="mini" data-pt="irLogin" style="margin-top:10px">Já sou cliente: entrar no portal</button>'}</div>`, { titulo: 'Fale com a locadora' });
+}
+
 /* ---------------- etiqueta QR (sem login) ---------------- */
 
 async function telaQR(tk) {
@@ -275,6 +292,15 @@ async function clique(b) {
       await p('POST', `/chamados/${b.dataset.id}/mensagens`, { texto: document.querySelector('#ptTxt').value });
       toast('Mensagem enviada.');
       return inicio();
+    }
+    if (a === 'solicitar') return telaSolicitar();
+    if (a === 'irLogin') return entrar();
+    if (a === 'enviarSol') {
+      const v = (s) => document.querySelector(s).value;
+      const tipo = v('#sTipo');
+      const r = await api('POST', '/public/chamado', { empresa: v('#sEmp'), cnpj: v('#sCnpj'), contato: v('#sNome'), fone: v('#sFone'), email: v('#sMail'), tipo,
+        assunto: `${{ DUV: 'Orçamento / informação', MAN: 'Assistência técnica', REC: 'Reclamação' }[tipo]} — ${v('#sEmp')}`, descricao: v('#sDesc'), site: v('#sSite') });
+      return moldura(`<div class="card"><h2>Recebemos sua mensagem</h2><div class="msg ok">Protocolo <b>nº ${r.protocolo}</b>. Retornamos até <b>${fmtDT(r.prazo)}</b>.</div></div>`, { titulo: 'Fale com a locadora' });
     }
     if (a === 'extrato') {
       estado = { ...estado, extrato: { ctr: b.dataset.ctr, comp: b.dataset.comp } };

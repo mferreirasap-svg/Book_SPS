@@ -183,6 +183,7 @@ test('base de apresentação: monta tudo pelas regras do sistema, com um único 
   const erros = s.U_SPS_LINT.filter((l) => l.U_Status === 'ERR');
   assert.equal(erros.length, 1);
   assert.match(erros[0].U_Erro, /VEI-0007/);
-  assert.ok(s.SPSLCHA.every((t) => t.U_CallID), 'todos os chamados espelhados no B1');
+  assert.ok(s.SPSLCHA.filter((t) => t.U_CardCode).every((t) => t.U_CallID), 'todos os chamados de cliente espelhados no B1');
+  assert.equal(s.SPSLCHA.filter((t) => !t.U_CardCode).length, 1, 'um chamado de não cliente (vai ao B1 quando virar lead)');
   assert.ok(s.U_SPS_LPES.filter((p) => p.U_Nota >= 0).length >= 10);
 });

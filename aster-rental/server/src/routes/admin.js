@@ -32,6 +32,19 @@ export default async function adminRoutes(app, { deps }) {
     return after;
   });
 
+  /* ---- chaves de API ---- */
+  app.get('/admin/api-keys', { preHandler: can('admin.api') }, async () => auth.listApiKeys());
+  app.post('/admin/api-keys', { preHandler: can('admin.api') }, async (req) => {
+    const k = auth.createApiKey(req.body || {}, req.user.login);
+    audit.record(req, { action: 'criar_chave_api', entity: 'api', id: k.prefixo, after: { nome: k.nome, perfil: k.perfil } });
+    return k; // a chave completa só aparece agora
+  });
+  app.post('/admin/api-keys/:prefixo/revoke', { preHandler: can('admin.api') }, async (req) => {
+    auth.revokeApiKey(req.params.prefixo);
+    audit.record(req, { action: 'revogar_chave_api', entity: 'api', id: req.params.prefixo });
+    return { ok: true };
+  });
+
   app.put('/me/password', async (req) => {
     const { atual, nova } = req.body || {};
     auth.verifyPassword(req.user.id, atual);

@@ -12,15 +12,17 @@ let pad = null;
 
 export async function render(root, params, c) {
   if (params.id) return detalhe(root, params.id, c);
-  const f = filtro('os', { situacao: 'abertas', tipo: '', tecnico: '', q: '', page: 1 });
+  const f = filtro('os', { situacao: 'abertas', tipo: '', tecnico: '', q: '', page: 1, equipe: '', regiao: '' });
   const [r, tecs] = await Promise.all([
-    get(`/orders${qs({ abertas: f.situacao === 'abertas' ? '1' : '', status: f.situacao !== 'abertas' ? f.situacao : '', tipo: f.tipo, tecnico: f.tecnico, q: f.q, page: f.page, size: 50 })}`),
+    get(`/orders${qs({ abertas: f.situacao === 'abertas' ? '1' : '', status: f.situacao !== 'abertas' ? f.situacao : '', tipo: f.tipo, tecnico: f.tecnico, equipe: f.equipe, regiao: f.regiao, q: f.q, page: f.page, size: 50 })}`),
     get('/technicians'),
   ]);
   const nome = Object.fromEntries(tecs.map((t) => [t.Code, t.Name]));
   root.innerHTML = `<div class="card"><div class="toolbar">
     <div><label>Situação</label><select data-f="situacao"><option value="abertas" ${f.situacao === 'abertas' ? 'selected' : ''}>Em aberto</option>${options(DOM.statusOS, f.situacao)}<option value="" ${f.situacao === '' ? 'selected' : ''}>Todas</option></select></div>
     <div><label>Tipo</label><select data-f="tipo">${options(DOM.tipoOS, f.tipo, { vazio: 'Todos' })}</select></div>
+    <div><label>Equipe</label><select data-f="equipe"><option value="">Todas</option>${(S.cfg.EQUIPES || []).map((x) => `<option ${f.equipe === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+    <div><label>Região</label><select data-f="regiao"><option value="">Todas</option>${(S.cfg.REGIOES || []).map((x) => `<option ${f.regiao === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
     ${c.can('os.todas') ? `<div><label>Técnico</label><select data-f="tecnico"><option value="">Todos</option>${tecs.map((t) => `<option value="${esc(t.Code)}" ${f.tecnico === t.Code ? 'selected' : ''}>${esc(t.Name)}</option>`).join('')}</select></div>` : ''}
     <div style="flex:1" class="search"><label>Buscar</label>${SEARCH}<input data-f="q" value="${esc(f.q)}" placeholder="cliente, equipamento, descrição"></div>
     ${c.can('os.editar') ? '<button class="primary" type="button" data-a="nova">+ Nova OS</button>' : ''}</div>

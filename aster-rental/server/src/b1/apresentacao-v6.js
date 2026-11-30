@@ -126,3 +126,46 @@ export async function montarV6({ S, sl, repos, req, h, D, tenta, posicoes }) {
   }
   sl.persist?.();
 }
+
+/**
+ * Versão 7 (pontos da rescisão com a Loc1): gestor, equipe e região nos contratos, chamados e OS; reajustes vencendo;
+ * uma diferença de faturamento pendente; um chamado de quem ainda não é cliente; código do Salesforce num contrato.
+ */
+export async function montarV7({ S, sl, repos, req, h, D, tenta }) {
+  const gestao = {
+    1: ['admin', 'Pós-venda Capital', 'Grande BH', 'IGP-M', addDias(D(15), -365)],
+    2: ['admin', 'Frota leve', 'Grande BH', 'IPCA', addDias(D(-10), -365)],
+    4: ['admin', 'Pós-venda Interior', 'Região Central', 'IPCA', ''],
+    5: ['', 'Pós-venda Interior', 'Norte de Minas', 'IGP-M', ''],
+    7: ['', 'Pós-venda Capital', 'Região Central', 'INPC', ''],
+    8: ['admin', 'Pós-venda Interior', 'Norte de Minas', 'IPCA', ''],
+  };
+  for (const [id, [gestor, equipe, regiao, indice, base]] of Object.entries(gestao)) {
+    const c = await repos.contracts.get(id);
+    if (!c) continue;
+    await sl.request('PATCH', `${SET.CTR}(${Number(id)})`, { U_Gestor: gestor, U_Equipe: equipe, U_Regiao: regiao, U_Indice: indice, U_DtBase: base || c.U_DtInicio,
+      ...(Number(id) === 8 ? { U_ExtId: 'OPP-2026-0412' } : {}) });
+  }
+  for (const t of await repos.tickets.all()) {
+    const g = gestao[t.U_CtrEntry];
+    if (g) await sl.request('PATCH', `${SET.CHA}(${t.DocEntry})`, { U_Gestor: g[0], U_Equipe: g[1], U_Regiao: g[2] });
+  }
+  for (const o of await repos.orders.all({})) {
+    const g = gestao[o.U_CtrEntry];
+    if (g) await sl.request('PATCH', `${SET.OS}(${o.DocEntry})`, { U_Gestor: g[0], U_Equipe: g[1], U_Regiao: g[2] });
+  }
+  for (const [tec, eq] of [['T01', 'Pós-venda Capital'], ['T02', 'Frota leve'], ['T03', 'Pós-venda Interior']]) await repos.technicians.patch(tec, { U_Equipe: eq });
+
+  // Diferença de faturamento: no mês passado a Rota Sul contestou o excedente de km; ficou combinado cobrar neste mês.
+  const mesPassado = `${addDias(`${h.slice(0, 8)}01`, -1).slice(0, 7).replace('-', '')}`;
+  const atual = h.slice(0, 7).replace('-', '');
+  await sl.request('POST', SET.PEN, { Code: 'P-APR-1', Name: 'P-APR-1', U_CtrEntry: 2, U_CompOrig: mesPassado, U_CompDest: atual,
+    U_Descr: 'Excedente de km da frota (contestado e acordado)', U_ItemCode: 'SLOC002', U_Valor: 1840.5, U_Servico: 'N', U_Status: 'ABE', U_Parcela: '',
+    U_Motivo: 'LEI', U_Obs: 'Cliente pediu conferência do hodômetro; leitura confirmada, cobrança acordada para o mês seguinte.' });
+
+  // Chamado de quem ainda não é cliente, vindo do formulário do site.
+  await tenta(() => S.aftersales.createTicket({ ...req, user: { ...req.user, login: 'site', portal: true } }, { avulso: 'S', empresa: 'Construtora Alvorada Ltda',
+    cnpj: '27.554.120/0001-09', contato: 'Eng. Paula Duarte', fone: '(31) 99712-4455', email: 'paula@alvorada.example', tipo: 'DUV', prior: 'MED', origem: 'POR',
+    regiao: 'Grande BH', equipe: 'Pós-venda Capital', assunto: 'Orçamento de retroescavadeira por 4 meses',
+    descricao: 'Obra de saneamento em Contagem a partir do mês que vem. Precisam de retro com operador.' }));
+}

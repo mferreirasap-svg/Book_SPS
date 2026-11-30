@@ -28,7 +28,8 @@ export const DOM = {
   unidCobr: { H: 'Por hora', D: 'Por diária', M: 'Mensal' },
   situacaoLeit: { CON: 'Conferida', PEN: 'A conferir', REC: 'Recusada' },
   situacaoApo: { LAN: 'A aprovar', APR: 'Aprovado', REC: 'Recusado' },
-  ajusteFat: { COB: 'Cobrar', ABO: 'Abonar', AJU: 'Ajustar valor' },
+  ajusteFat: { COB: 'Cobrar', ABO: 'Abonar', AJU: 'Ajustar valor', ADI: 'Cobrar no mês seguinte' },
+  statusPend: { ABE: 'A cobrar', FAT: 'Cobrada', CAN: 'Cancelada' },
   motivoAjuste: { COR: 'Correção de cálculo', FAL: 'Falha/parada do equipamento', LEI: 'Leitura contestada', NEG: 'Negociação comercial', OUT: 'Outro' },
   tipoDocVei: { LIC: 'Licenciamento (CRLV)', IPVA: 'IPVA', SEG: 'Seguro', TAC: 'Tacógrafo (aferição)', ANTT: 'ANTT/RNTRC', AET: 'AET', OUT: 'Outro' },
   sitDocVei: { vencida: 'Vencida', vence: 'Vence em breve', em_dia: 'Em dia', paga: 'Paga', isenta: 'Isenta' },
@@ -156,11 +157,29 @@ export const ICON = {
   veiculos: 'M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z',
   manutencao: 'M13.78 15.17l-1.06 1.06 3.53 3.54 1.06-1.06-3.53-3.54zM17.5 10c1.93 0 3.5-1.57 3.5-3.5 0-.58-.16-1.12-.41-1.6l-2.7 2.7-1.49-1.49 2.7-2.7c-.48-.25-1.02-.41-1.6-.41C15.57 3 14 4.57 14 6.5c0 .41.08.8.21 1.16l-1.85 1.85-1.78-1.78.71-.71-1.41-1.41L12 3.49a3 3 0 0 0-4.24 0L4.22 7.03l1.41 1.41H2.81l-.71.71 3.54 3.54.71-.71V9.15l1.41 1.41.71-.71 1.78 1.78-7.41 7.41 2.12 2.12L16.34 9.79c.36.13.75.21 1.16.21z',
   mapa: 'M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z',
+  carteira: 'M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z',
   tecnicos: 'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',
 };
 export const ico = (k) => `<svg class="ico" viewBox="0 0 24 24"><path d="${ICON[k]}"/></svg>`;
 export const SETA = '<svg class="go" viewBox="0 0 24 24"><path d="M3 9.5h9V5l9 7-9 7v-4.5H3z"/></svg>';
 export const SEARCH = '<svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.18-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>';
+
+/** Baixa uma planilha CSV (abre no Excel, separador ";" e vírgula decimal). */
+export function baixarCSV(nome, cabecalho, linhas) {
+  const cel = (v) => {
+    const s = typeof v === 'number' ? v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }) : String(v ?? '');
+    return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const txt = [cabecalho, ...linhas].map((l) => l.map(cel).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([`\ufeff${txt}`], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nome;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
 
 export function pager(p) {
   if (!p || (p.page === 1 && !p.hasMore)) return '';

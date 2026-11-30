@@ -73,6 +73,17 @@ const MIGRATIONS = [
      origem TEXT
    );
    CREATE INDEX posicoes_tecnico ON posicoes(tecnico, at);`,
+  // v7: chaves de acesso da API para integrações (Salesforce, telemetria). Só o hash da chave fica gravado.
+  `CREATE TABLE api_keys (
+     id TEXT PRIMARY KEY,
+     prefixo TEXT NOT NULL,
+     nome TEXT NOT NULL,
+     perfil TEXT NOT NULL,
+     criada_por TEXT NOT NULL,
+     criada_em TEXT NOT NULL,
+     ultimo_uso TEXT,
+     ativa INTEGER NOT NULL DEFAULT 1
+   );`,
 ];
 
 export function openDb(file) {

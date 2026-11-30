@@ -25,6 +25,7 @@ import posvendaRoutes from './routes/posvenda.js';
 import integracaoRoutes from './routes/integracao.js';
 import portalRoutes from './routes/portal.js';
 import campoRoutes from './routes/campo.js';
+import gestaoRoutes from './routes/gestao.js';
 import { createPosicoes } from './lib/posicoes.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -86,6 +87,14 @@ export async function buildApp(cfg, { b1Client, db: dbOverride } = {}) {
   // Sessão, proteção contra requisições de outros sites (CSRF) e permissões.
   app.addHook('onRequest', async (req) => {
     if (!req.url.startsWith('/api/')) return;
+    // Integrações (Salesforce, telemetria): chave no cabeçalho Authorization. Não usa cookie, então não há risco de CSRF.
+    const bearer = /^Bearer\s+(ak_\S+)$/.exec(req.headers.authorization || '');
+    if (bearer) {
+      const user = auth.apiKeyUser(bearer[1]);
+      if (!user) throw new HttpError(401, 'Chave de API inválida ou revogada.');
+      req.user = user;
+      return;
+    }
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       if (req.headers['x-requested-with'] !== 'aster-rental') throw new HttpError(403, 'Requisição recusada (cabeçalho de origem ausente).');
       const origin = req.headers.origin;
@@ -122,6 +131,7 @@ export async function buildApp(cfg, { b1Client, db: dbOverride } = {}) {
   await app.register(integracaoRoutes, { prefix: '/api', deps });
   await app.register(portalRoutes, { prefix: '/api', deps });
   await app.register(campoRoutes, { prefix: '/api', deps });
+  await app.register(gestaoRoutes, { prefix: '/api', deps });
 
   app.get('/api/health', async () => ({ ok: true, b1Mode: cfg.b1.mode, version: process.env.npm_package_version || '0.1.0' }));
 

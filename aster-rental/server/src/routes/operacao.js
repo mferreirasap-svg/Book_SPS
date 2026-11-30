@@ -8,7 +8,7 @@ export default async function operacaoRoutes(app, { deps }) {
 
   /* ---- contratos ---- */
   app.get('/contracts', { preHandler: can('contratos.ver') }, async (req) =>
-    repos.contracts.list({ status: req.query.status, q: req.query.q, branches: req.user.branches }, req.query));
+    repos.contracts.list({ status: req.query.status, q: req.query.q, branches: req.user.branches, gestor: req.query.gestor, regiao: req.query.regiao, equipe: req.query.equipe }, req.query));
 
   app.get('/contracts/:id', { preHandler: can('contratos.ver') }, async (req) => {
     const c = await repos.contracts.get(req.params.id);

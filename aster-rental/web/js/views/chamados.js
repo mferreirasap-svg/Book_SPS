@@ -1,7 +1,7 @@
 // Chamados de pós-venda: abertura, SLA de resposta e solução, conversa com o cliente e abertura de OS.
 import { $, esc, fmtD, fmtDT, DOM, badge, options, toast, acao, modal, closeModal, msg, debounce, pager, SEARCH, SETA, hoje } from '../util.js';
 import { get, post, put, qs } from '../api.js';
-import { filtro } from '../state.js';
+import { filtro, S } from '../state.js';
 
 const CH1 = 'SPS_LCH1Collection';
 const FLUXO = { ABE: ['AND', 'AGC', 'RES', 'CAN'], AND: ['AGC', 'RES', 'CAN'], AGC: ['AND', 'RES', 'CAN'], RES: ['FEC', 'AND'] };
@@ -16,15 +16,20 @@ const fotosCha = (t) => {
 
 export async function render(root, params, c) {
   if (params.id) return detalhe(root, params.id, c);
-  const f = filtro('chamados', { situacao: 'abertos', q: '', sla: '', page: 1 });
-  const r = await get(`/tickets${qs({ abertos: f.situacao === 'abertos' ? '1' : '', status: f.situacao !== 'abertos' ? f.situacao : '', q: f.q, sla: f.sla, page: f.page, size: 50 })}`);
+  const f = filtro('chamados', { situacao: 'abertos', q: '', sla: '', page: 1, equipe: '', regiao: '', gestor: '', avulsos: '' });
+  const [r, users] = await Promise.all([get(`/tickets${qs({ abertos: f.situacao === 'abertos' ? '1' : '', status: f.situacao !== 'abertos' ? f.situacao : '', q: f.q, sla: f.sla,
+    equipe: f.equipe, regiao: f.regiao, gestor: f.gestor, avulsos: f.avulsos, page: f.page, size: 50 })}`), get('/lookup/users').catch(() => [])]);
+  const lista = (arr, k, rot) => `<div><label>${rot}</label><select data-f="${k}"><option value="">Todas</option>${arr.map((x) => `<option ${f[k] === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>`;
   root.innerHTML = `<div class="card"><div class="toolbar">
     <div><label>Situação</label><select data-f="situacao"><option value="abertos" ${f.situacao === 'abertos' ? 'selected' : ''}>Em aberto</option>${options(DOM.statusCha, f.situacao)}<option value="" ${f.situacao === '' ? 'selected' : ''}>Todos</option></select></div>
     <div><label>SLA</label><select data-f="sla"><option value="">Todos</option><option value="violado" ${f.sla === 'violado' ? 'selected' : ''}>Estourado</option></select></div>
+    ${lista(S.cfg.EQUIPES || [], 'equipe', 'Equipe')}${lista(S.cfg.REGIOES || [], 'regiao', 'Região')}
+    <div><label>Gestor</label><select data-f="gestor"><option value="">Todos</option>${users.map((u) => `<option value="${esc(u.login)}" ${f.gestor === u.login ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div>
+    <div><label>Cliente</label><select data-f="avulsos"><option value="">Todos</option><option value="1" ${f.avulsos === '1' ? 'selected' : ''}>Só não clientes</option></select></div>
     <div style="flex:1" class="search"><label>Buscar</label>${SEARCH}<input data-f="q" value="${esc(f.q)}" placeholder="cliente, assunto, equipamento, contato"></div>
     ${c.can('chamados.editar') ? '<button class="primary" type="button" data-a="novo">+ Novo chamado</button>' : ''}</div>
   <div class="tbl"><table><thead><tr><th>Nº</th><th>Aberto em</th><th>Cliente</th><th>Assunto</th><th>Equipamento</th><th>Prioridade</th><th>Status</th><th>SLA</th><th>Solução até</th></tr></thead><tbody>
-  ${r.items.map((t) => `<tr class="click" data-id="${t.DocEntry}"><td>${SETA}${t.DocNum}</td><td>${fmtDT(t.U_Abertura)}</td><td>${esc(t.U_CardName)}</td>
+  ${r.items.map((t) => `<tr class="click" data-id="${t.DocEntry}"><td>${SETA}${t.DocNum}</td><td>${fmtDT(t.U_Abertura)}</td><td>${esc(t.U_CardName)}${t.U_Regiao ? ` <span class="sub">${esc(t.U_Regiao)}</span>` : ''}</td>
     <td>${t.U_Parado === 'S' ? '<span class="badge p-URG">PARADO</span> ' : ''}${esc(t.U_Assunto)}</td><td>${esc(t.U_Ativo)}</td><td>${badge(t.U_Prior, DOM.prioridade, 'p-')}</td>
     <td>${badge(t.U_Status, DOM.statusCha)}</td><td title="1ª resposta: ${esc(DOM.sla[t.slaResp] || '—')} · solução: ${esc(DOM.sla[t.slaSol] || '—')}">${slaBadge([t.slaResp, t.slaSol].includes('violado') ? 'violado' : [t.slaResp, t.slaSol].includes('vencendo') ? 'vencendo' : t.slaSol || t.slaResp)}</td>
     <td>${fmtDT(t.U_PrazoSol)}</td></tr>`).join('')
@@ -62,7 +67,11 @@ export async function render(root, params, c) {
 async function novo(c, pre = {}) {
   const ativos = (await get('/assets?size=200')).items.filter((a) => a.U_Status !== 'BAI');
   const m = modal(`<h2>Novo chamado</h2><div class="grid">
-    <div class="span2"><label>Cliente</label><input id="chCli" list="chCliL" placeholder="digite o nome, código ou CNPJ" value="${esc(pre.cliente || '')}"><datalist id="chCliL"></datalist></div>
+    <div class="span2"><label class="chk-inline"><input type="checkbox" id="chAvulso" style="width:auto"> Ainda não é cliente (prospect, indicação, obra vizinha)</label></div>
+    <div class="span2" id="chCliBox"><label>Cliente</label><input id="chCli" list="chCliL" placeholder="digite o nome, código ou CNPJ" value="${esc(pre.cliente || '')}"><datalist id="chCliL"></datalist></div>
+    <div id="chEmpBox" hidden><label>Empresa / nome</label><input id="chEmp" maxlength="100"></div><div id="chCnpjBox" hidden><label>CNPJ / CPF</label><input id="chCnpj" maxlength="20"></div>
+    <div><label>Região</label><select id="chReg"><option value="">(do contrato)</option>${(S.cfg.REGIOES || []).map((x) => `<option>${esc(x)}</option>`).join('')}</select></div>
+    <div><label>Equipe</label><select id="chEqp"><option value="">(do contrato)</option>${(S.cfg.EQUIPES || []).map((x) => `<option>${esc(x)}</option>`).join('')}</select></div>
     <div class="span2"><label>Equipamento</label><select id="chAtv"><option value="">(não se aplica)</option>${ativos.map((a) => `<option value="${esc(a.Code)}" ${pre.ativo === a.Code ? 'selected' : ''}>${esc(a.Code)} — ${esc(a.Name)}${a.U_Placa ? ` · ${esc(a.U_Placa)}` : ''}${a.U_Status === 'LOC' ? ' (locado)' : ''}</option>`).join('')}</select></div>
     <div><label>Tipo</label><select id="chTipo">${options(DOM.tipoCha, 'MAN')}</select></div>
     <div><label>Prioridade</label><select id="chPri">${options(DOM.prioridade, 'MED')}</select></div>
@@ -83,6 +92,12 @@ async function novo(c, pre = {}) {
   }, 300);
   m.onchange = (ev) => {
     if (ev.target.id === 'chTipo' && ev.target.value === 'PAR') $('#chPar').checked = true;
+    if (ev.target.id === 'chAvulso') {
+      const av = ev.target.checked;
+      $('#chCliBox').hidden = av;
+      $('#chEmpBox').hidden = !av;
+      $('#chCnpjBox').hidden = !av;
+    }
   };
   m.onclick = async (ev) => {
     const b = ev.target.closest('[data-x]');
@@ -91,7 +106,9 @@ async function novo(c, pre = {}) {
     const cli = $('#chCli').value.trim();
     const cardCode = lista.get(cli)?.CardCode || cli.split(' — ')[0].trim();
     try {
-      const r = await post('/tickets', { cardCode, ativo: $('#chAtv').value, tipo: $('#chTipo').value, prior: $('#chPri').value, origem: $('#chOri').value,
+      const av = $('#chAvulso').checked;
+      const r = await post('/tickets', { cardCode: av ? '' : cardCode, avulso: av ? 'S' : 'N', empresa: $('#chEmp').value, cnpj: $('#chCnpj').value,
+        regiao: $('#chReg').value, equipe: $('#chEqp').value, ativo: $('#chAtv').value, tipo: $('#chTipo').value, prior: $('#chPri').value, origem: $('#chOri').value,
         parado: $('#chPar').checked, assunto: $('#chAss').value, descricao: $('#chDesc').value, contato: $('#chCon').value, fone: $('#chFone').value, email: $('#chMail').value });
       closeModal();
       toast(`Chamado ${r.DocNum} aberto.`);
@@ -111,7 +128,8 @@ async function detalhe(root, id, c) {
     <div class="row" style="margin:8px 0 12px">${badge(t.U_Status, DOM.statusCha)} ${badge(t.U_Prior, DOM.prioridade, 'p-')} ${t.U_Parado === 'S' ? '<span class="badge p-URG">EQUIPAMENTO PARADO</span>' : ''}
       <span class="chip">${esc(DOM.tipoCha[t.U_Tipo] || '')}</span><span class="chip">${esc(DOM.origemCha[t.U_Origem] || '')}</span></div>
     <div class="head-info">
-      <div><b>Cliente</b>${esc(t.U_CardName)} (${esc(t.U_CardCode)})</div><div><b>Contato</b>${esc(t.U_Contato || '—')} ${esc(t.U_Fone || '')}</div>
+      <div><b>Cliente</b>${t.U_CardCode ? `${esc(t.U_CardName)} (${esc(t.U_CardCode)})` : `<span class="badge b-MAN">não cliente</span> ${esc(t.U_Empresa)}${t.U_CNPJ ? ` · ${esc(t.U_CNPJ)}` : ''}`}</div>
+      <div><b>Equipe / região</b>${esc(t.U_Equipe || '—')} · ${esc(t.U_Regiao || '—')}${t.U_Gestor ? ` · gestor ${esc(t.U_Gestor)}` : ''}</div><div><b>Contato</b>${esc(t.U_Contato || '—')} ${esc(t.U_Fone || '')}</div>
       <div><b>E-mail</b>${esc(t.U_Email || '—')}</div><div><b>Equipamento</b>${esc(t.U_Ativo || '—')}</div>
       <div><b>Contrato</b>${t.U_CtrEntry ? `<a href="#/contratos?id=${t.U_CtrEntry}">nº ${t.U_CtrEntry}</a>` : '—'}</div><div><b>Responsável</b>${esc(t.U_Respons || '—')}</div>
       <div><b>Aberto em</b>${fmtDT(t.U_Abertura)}</div>
@@ -123,7 +141,8 @@ async function detalhe(root, id, c) {
     ${t.U_Descricao ? `<div class="msg info" style="white-space:pre-wrap">${esc(t.U_Descricao)}</div>` : ''}
     ${fotosCha(t).length ? `<div class="fotos" style="margin-top:8px">${fotosCha(t).map((f) => `<figure><img src="${f.src}" alt="${esc(f.legenda || 'foto enviada pelo cliente')}"><figcaption>${esc(f.legenda || 'enviada pelo cliente')}</figcaption></figure>`).join('')}</div>` : ''}
     <div class="row" style="margin-top:10px">${ed && c.can('os.editar') && (!t.os || ['CON', 'CAN'].includes(t.os.U_Status)) ? '<button type="button" class="primary" data-a="os">Abrir ordem de serviço</button>' : ''}
-      ${ed ? '<button type="button" data-a="editar">Editar prioridade e contato</button>' : ''}</div></div>
+      ${ed ? '<button type="button" data-a="editar">Editar prioridade e contato</button>' : ''}
+      ${ed && !t.U_CardCode ? '<span class="spacer"></span><button type="button" data-a="vincular">Vincular a cliente do SAP…</button><button type="button" class="teal" data-a="lead">Cadastrar como lead no SAP</button>' : ''}</div></div>
   <div class="card"><h2>Atendimento</h2>
     <ul class="timeline">${(t[CH1] || []).map((i) => `<li class="${String(i.U_Usuario).startsWith('cliente:') ? 't-chamado' : i.U_Publico === 'S' ? 'pub' : ''}"><div class="meta">${fmtDT(i.U_Data)} · ${esc(i.U_Usuario)} · ${String(i.U_Usuario).startsWith('cliente:') ? 'mensagem do cliente (portal)' : i.U_Publico === 'S' ? 'resposta ao cliente' : 'nota interna (o cliente não vê)'}</div>
       <div class="txt">${esc(i.U_Texto)}</div></li>`).join('') || '<li><div class="meta">Sem interações ainda.</div></li>'}</ul>
@@ -149,6 +168,35 @@ async function detalhe(root, id, c) {
       }
     }
     if (a === 'os') return abrirOS(t, root, c);
+    if (a === 'lead') {
+      return acao(async () => {
+        const r = await post(`/tickets/${id}/customer`, {});
+        toast(`Lead ${r.U_CardCode} criado no SAP B1 e vinculado ao chamado.`);
+        detalhe(root, id, c);
+      });
+    }
+    if (a === 'vincular') {
+      const m = modal(`<h2>Vincular a cliente do SAP B1</h2><label>Cliente</label><input id="vcCli" list="vcL" placeholder="nome, código ou CNPJ"><datalist id="vcL"></datalist>
+        <div id="vcMsg"></div><div class="dlg-actions"><button type="button" data-x="0">Cancelar</button><button type="button" class="primary" data-x="1">Vincular</button></div>`);
+      m.oninput = debounce(async (e) => {
+        if (e.target.id !== 'vcCli' || e.target.value.length < 2) return;
+        const r = await get(`/lookup/partners${qs({ q: e.target.value.split(' — ')[0] })}`).catch(() => []);
+        ($('#vcL') || {}).innerHTML = r.map((p) => `<option value="${esc(`${p.CardCode} — ${p.CardName}`)}">`).join('');
+      }, 300);
+      m.onclick = async (e) => {
+        const x = e.target.closest('[data-x]');
+        if (!x) return;
+        if (x.dataset.x === '0') return closeModal();
+        try {
+          await post(`/tickets/${id}/customer`, { cardCode: $('#vcCli').value.split(' — ')[0].trim() });
+          closeModal();
+          detalhe(root, id, c);
+        } catch (err) {
+          msg('#vcMsg', 'err', err.message);
+        }
+      };
+      return;
+    }
     if (a === 'editar') return editar(t, root, c);
   };
 }

@@ -128,6 +128,37 @@ export class AuthService {
     return this.publicUser(u);
   }
 
+  /* ---- chaves de API (integrações) ---- */
+  createApiKey({ nome, perfil = 'integracao' }, by) {
+    nome = String(nome || '').trim().slice(0, 60);
+    if (!nome) throw badRequest('Dê um nome à chave (ex.: Salesforce).');
+    if (!PROFILES[perfil]) throw badRequest('Perfil inválido.');
+    const prefixo = randomBytes(4).toString('hex');
+    const chave = `ak_${prefixo}_${randomBytes(24).toString('base64url')}`;
+    this.db.prepare('INSERT INTO api_keys (id, prefixo, nome, perfil, criada_por, criada_em) VALUES (?, ?, ?, ?, ?, ?)').run(sha256(chave), prefixo, nome, perfil, by, nowIso());
+    return { chave, prefixo, nome, perfil };
+  }
+
+  listApiKeys() {
+    return this.db.prepare('SELECT prefixo, nome, perfil, criada_por, criada_em, ultimo_uso, ativa FROM api_keys ORDER BY criada_em DESC').all()
+      .map((k) => ({ ...k, ativa: !!k.ativa }));
+  }
+
+  revokeApiKey(prefixo) {
+    const r = this.db.prepare('UPDATE api_keys SET ativa = 0 WHERE prefixo = ?').run(String(prefixo));
+    if (!r.changes) throw badRequest('Chave não encontrada.');
+  }
+
+  /** Usuário técnico da chave (Authorization: Bearer ak_...), ou null. */
+  apiKeyUser(chave) {
+    if (!/^ak_[0-9a-f]{8}_[A-Za-z0-9_-]{20,}$/.test(chave || '')) return null;
+    const k = this.db.prepare('SELECT * FROM api_keys WHERE id = ? AND ativa = 1').get(sha256(chave));
+    if (!k) return null;
+    this.db.prepare('UPDATE api_keys SET ultimo_uso = ? WHERE id = ?').run(nowIso(), k.id);
+    return { id: 0, login: `api:${k.nome}`, name: `API ${k.nome}`, email: '', profile: k.perfil, profileName: PROFILES[k.perfil]?.name || k.perfil, b1User: '',
+      branches: [], active: true, perms: [...permsOf(k.perfil)], api: true };
+  }
+
   logout(token) {
     if (token) this.db.prepare('DELETE FROM sessions WHERE id = ?').run(sha256(token));
   }

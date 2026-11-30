@@ -46,6 +46,11 @@ export function createContractService({ repos, audit }) {
       U_SlpCode: Number(input.U_SlpCode) || 0,
       U_CondPgto: input.U_CondPgto === '' || input.U_CondPgto == null ? 0 : Number(input.U_CondPgto) || 0,
       U_Projeto: str(input.U_Projeto, 20),
+      U_Gestor: str(input.U_Gestor, 50),
+      U_Equipe: str(input.U_Equipe, 30),
+      U_Regiao: str(input.U_Regiao, 30),
+      U_DtBase: d10(input.U_DtBase) || null,
+      U_ExtId: str(input.U_ExtId, 50),
     };
     if (!DOM.tipoContrato[h.U_Tipo]) throw badRequest('Tipo de contrato inválido.');
     if (!DOM.modoFat[h.U_ModoFat]) throw badRequest('Documento de faturamento inválido.');

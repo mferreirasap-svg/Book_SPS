@@ -22,6 +22,7 @@ export async function render(root, _p, c) {
   const f = filtro('portalcli', { aba: 'acessos' });
   root.innerHTML = `<div class="card"><div class="row"><div class="tabs-in" style="flex:1"><button type="button" data-aba="acessos" class="${f.aba === 'acessos' ? 'on' : ''}">Acessos dos clientes</button>
     <button type="button" data-aba="qr" class="${f.aba === 'qr' ? 'on' : ''}">Etiquetas QR dos equipamentos</button></div>
+    <button type="button" data-a="sol" title="Formulário para quem ainda não é cliente (endereço #chamado)">Formulário de não cliente</button>
     <button type="button" class="primary" data-a="ver">Ver o portal como o cliente</button></div><div id="pcBox"><div class="empty">Carregando…</div></div></div>`;
   root.onclick = (ev) => {
     const a = ev.target.closest('[data-aba]');
@@ -30,6 +31,7 @@ export async function render(root, _p, c) {
       return render(root, {}, c);
     }
     if (ev.target.closest('[data-a=ver]')) return abrirPortal({ voltar });
+    if (ev.target.closest('[data-a=sol]')) return abrirPortal({ solicitar: true, voltar });
     return undefined;
   };
   return f.aba === 'qr' ? etiquetas($('#pcBox', root)) : acessos($('#pcBox', root));

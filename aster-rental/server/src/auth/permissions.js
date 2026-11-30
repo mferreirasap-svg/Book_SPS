@@ -35,7 +35,10 @@ export const PERMISSIONS = {
   'veiculos.docs': 'Controlar documentação dos veículos (licenciamento, IPVA…)',
   'manutencao.ver': 'Consultar manutenção da frota e indicadores',
   'geo.ver': 'Ver o mapa da equipe e as rotas',
+  'carteira.ver': 'Ver a carteira e a previsão de faturamento',
+  'reajuste.aplicar': 'Cadastrar índices e aplicar reajustes',
   'admin.usuarios': 'Administrar usuários',
+  'admin.api': 'Gerenciar chaves de acesso da API (integrações)',
   'admin.parametros': 'Alterar parâmetros',
   'admin.instalar': 'Instalar estruturas no SAP B1',
   'auditoria.ver': 'Consultar auditoria',
@@ -47,8 +50,8 @@ const VER = ['painel.ver', 'ativos.ver', 'contratos.ver', 'leituras.ver', 'fatur
 export const PROFILES = {
   administrador: { name: 'Administrador', perms: ALL },
   gestor: { name: 'Gestor', perms: ALL.filter((p) => !p.startsWith('admin.')) },
-  comercial: { name: 'Comercial', perms: [...VER, 'contratos.editar', 'contratos.ativar', 'chamados.ver', 'pesquisa.ver'] },
-  faturamento: { name: 'Faturamento', perms: [...VER, 'faturamento.gerar', 'faturamento.conferir', 'multas.editar', 'chamados.ver', 'os.ver', 'os.todas', 'leituras.conferir', 'mo.aprovar'] },
+  comercial: { name: 'Comercial', perms: [...VER, 'carteira.ver', 'contratos.editar', 'contratos.ativar', 'chamados.ver', 'pesquisa.ver'] },
+  faturamento: { name: 'Faturamento', perms: [...VER, 'carteira.ver', 'reajuste.aplicar', 'faturamento.gerar', 'faturamento.conferir', 'multas.editar', 'chamados.ver', 'os.ver', 'os.todas', 'leituras.conferir', 'mo.aprovar'] },
   patio: { name: 'Pátio / logística', perms: ['painel.ver', 'ativos.ver', 'contratos.ver', 'leituras.ver', 'multas.ver', 'mov.registrar', 'leituras.registrar',
     'chamados.ver', 'os.ver', 'os.executar', 'os.todas', 'leituras.lancar', 'veiculos.docs', 'manutencao.ver'] },
   operacao: { name: 'Operação de campo', perms: ['painel.ver', 'ativos.ver', 'contratos.ver', 'leituras.ver', 'mov.registrar', 'leituras.registrar', 'leituras.lancar', 'mo.apontar'] },
@@ -56,6 +59,9 @@ export const PROFILES = {
     'os.todas', 'pesquisa.ver', 'portal.gerir'] },
   tecnico: { name: 'Técnico de campo', perms: ['painel.ver', 'ativos.ver', 'chamados.ver', 'os.ver', 'os.executar', 'leituras.ver', 'leituras.lancar'] },
   leiturista: { name: 'Leiturista / motorista', perms: ['leituras.lancar', 'mo.apontar'] },
+  // Para as chaves de API (Salesforce, telemetria): cria e consulta contratos, abre chamados e registra leituras.
+  integracao: { name: 'Integração (API)', perms: ['contratos.ver', 'contratos.editar', 'contratos.ativar', 'ativos.ver', 'chamados.ver', 'chamados.editar',
+    'leituras.ver', 'leituras.registrar', 'faturamento.ver', 'carteira.ver'] },
 };
 
 export const permsOf = (profile) => new Set(PROFILES[profile]?.perms || []);

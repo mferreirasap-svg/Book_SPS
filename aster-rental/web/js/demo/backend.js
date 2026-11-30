@@ -17,9 +17,10 @@ import posvendaRoutes from '../../server/src/routes/posvenda.js';
 import integracaoRoutes from '../../server/src/routes/integracao.js';
 import portalRoutes from '../../server/src/routes/portal.js';
 import campoRoutes from '../../server/src/routes/campo.js';
+import gestaoRoutes from '../../server/src/routes/gestao.js';
 
 const DEMO_PASSWORD = 'Demo2026senha';
-const K = { pos: 'aster-rental-demo-posicoes', b1: 'aster-rental-demo-b1', users: 'aster-rental-demo-users', audit: 'aster-rental-demo-audit', session: 'aster-rental-demo-sessions', token: 'aster-rental-demo-token' };
+const K = { keys: 'aster-rental-demo-apikeys', pos: 'aster-rental-demo-posicoes', b1: 'aster-rental-demo-b1', users: 'aster-rental-demo-users', audit: 'aster-rental-demo-audit', session: 'aster-rental-demo-sessions', token: 'aster-rental-demo-token' };
 
 const ls = {
   get(k) {
@@ -131,6 +132,33 @@ class BrowserAuth {
     this.sessions.set(token, { id: u.id, seen: Date.now() });
     this.saveSessions();
     return { token, user: this.publicUser(u) };
+  }
+  /* chaves de API (na demonstração ficam neste navegador) */
+  createApiKey({ nome, perfil = 'integracao' }, by) {
+    nome = String(nome || '').trim().slice(0, 60);
+    if (!nome) throw badRequest('Dê um nome à chave (ex.: Salesforce).');
+    if (!PROFILES[perfil]) throw badRequest('Perfil inválido.');
+    const prefixo = uid().replace(/[^0-9a-f]/g, '').padEnd(8, '0').slice(0, 8);
+    const chave = `ak_${prefixo}_${uid()}${uid()}`.replace(/[^A-Za-z0-9_-]/g, '');
+    const l = ls.get(K.keys) || [];
+    l.unshift({ id: hash(chave), prefixo, nome, perfil, criada_por: by, criada_em: new Date().toISOString(), ultimo_uso: null, ativa: true });
+    ls.set(K.keys, l);
+    return { chave, prefixo, nome, perfil };
+  }
+  listApiKeys() {
+    return (ls.get(K.keys) || []).map(({ id: _i, ...k }) => k);
+  }
+  revokeApiKey(prefixo) {
+    const l = ls.get(K.keys) || [];
+    const k = l.find((x) => x.prefixo === prefixo);
+    if (!k) throw badRequest('Chave não encontrada.');
+    k.ativa = false;
+    ls.set(K.keys, l);
+  }
+  apiKeyUser(chave) {
+    const k = (ls.get(K.keys) || []).find((x) => x.ativa && x.id === hash(String(chave || '')));
+    return k ? { id: 0, login: `api:${k.nome}`, name: `API ${k.nome}`, email: '', profile: k.perfil, profileName: PROFILES[k.perfil]?.name, b1User: '', branches: [],
+      active: true, perms: [...permsOf(k.perfil)], api: true } : null;
   }
   session(token) {
     const s = token && this.sessions.get(token);
@@ -255,7 +283,7 @@ export async function createDemoBackend() {
   const deps = { cfg, auth, audit, jobs, sl, idem, montarDemo, ...createServices({ sl, audit, jobs, posicoes }) };
 
   const { app, routes } = createRouter();
-  for (const r of [authRoutes, cadastroRoutes, operacaoRoutes, faturamentoRoutes, adminRoutes, posvendaRoutes, integracaoRoutes, portalRoutes, campoRoutes]) await r(app, { deps });
+  for (const r of [authRoutes, cadastroRoutes, operacaoRoutes, faturamentoRoutes, adminRoutes, posvendaRoutes, integracaoRoutes, portalRoutes, campoRoutes, gestaoRoutes]) await r(app, { deps });
   app.get('/health', async () => ({ ok: true, b1Mode: 'mock', version: 'demo' }));
   const PUBLIC = new Set(['/auth/login', '/health']);
   let token = ls.get(K.token);
@@ -280,7 +308,11 @@ export async function createDemoBackend() {
       clearCookie() { token = null; ls.del(K.token); return this; },
     };
     try {
-      if (!PUBLIC.has(path) && !path.startsWith('/public/')) {
+      const bearer = /^Bearer\s+(ak_\S+)$/.exec(req.headers.authorization || '');
+      if (bearer) {
+        req.user = auth.apiKeyUser(bearer[1]);
+        if (!req.user) throw new HttpError(401, 'Chave de API inválida ou revogada.');
+      } else if (!PUBLIC.has(path) && !path.startsWith('/public/')) {
         req.user = auth.session(token);
         if (!req.user) throw new HttpError(401, 'Sessão expirada. Entre novamente.');
       }

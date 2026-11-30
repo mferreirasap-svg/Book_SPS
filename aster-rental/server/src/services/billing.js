@@ -10,13 +10,15 @@ import { badRequest, conflict, forbidden, notFound, hoje, agora, compDe, compFmt
 const DOC_SET = { RAS: 'Drafts', PRE: 'Orders', FAT: 'Invoices' };
 const brl = (n) => (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-export function createBillingService({ repos, audit, jobs, integ }) {
+const proxComp = (comp) => (comp.slice(4) === '12' ? `${Number(comp.slice(0, 4)) + 1}01` : `${comp.slice(0, 4)}${pad(Number(comp.slice(4)) + 1)}`);
+
+export function createBillingService({ repos, audit, jobs, integ, readjust }) {
   async function context(comp) {
-    const [regras, cfg, leituras, foras, multas, apontamentos] = await Promise.all([
+    const [regras, cfg, leituras, foras, multas, apontamentos, pendencias] = await Promise.all([
       repos.rules.map(), repos.settings.all(), repos.readings.list({ comp }), repos.offPeriods.list({}), repos.fines.list({ status: 'REP' }),
-      repos.appointments.list({ comp }),
+      repos.appointments.list({ comp }), repos.pendings.list({ status: 'ABE' }),
     ]);
-    return { regras, cfg, leituras, foras, multas, apontamentos };
+    return { regras, cfg, leituras, foras, multas, apontamentos, pendencias };
   }
 
   function calc(c, comp, ctx) {
@@ -33,6 +35,20 @@ export function createBillingService({ repos, audit, jobs, integ }) {
     if (pendLeit) r.avisos.push(`${pendLeit} leitura(s) de campo aguardando conferência.`);
     const pendApo = doContrato(ctx.apontamentos).filter((a) => a.U_Situacao === 'LAN').length;
     if (pendApo) r.avisos.push(`${pendApo} apontamento(s) de horas aguardando aprovação.`);
+    // Diferenças de meses anteriores (faturados a menos) entram na próxima parcela até serem cobradas.
+    const pend = doContrato(ctx.pendencias || []).filter((p) => p.U_CompDest <= comp && p.U_CompOrig !== comp);
+    if (pend.length && r.motivo && /comodato/i.test(r.motivo)) return r;
+    for (const p of pend) {
+      const v = round2(Number(p.U_Valor) || 0);
+      r.linhas.push({ tipo: 'PEN', pend: p.Code, ItemCode: p.U_ItemCode, qtd: 1, preco: v, total: v, servico: p.U_Servico === 'S',
+        desc: `Diferença de ${compFmt(p.U_CompOrig)}: ${p.U_Descr}`.slice(0, 150),
+        memoria: [`Faturado a menos em ${compFmt(p.U_CompOrig)} (${DOM.motivoAjuste[p.U_Motivo] || 'diferença'})${p.U_Obs ? `: ${p.U_Obs}` : ''}`] });
+    }
+    if (pend.length) {
+      r.faturavel = true;
+      delete r.motivo;
+      r.total = round2(r.linhas.reduce((s, l) => s + l.total, 0));
+    }
     return r;
   }
 
@@ -58,6 +74,13 @@ export function createBillingService({ repos, audit, jobs, integ }) {
       if (a.U_Tipo === 'ABO') {
         l.abonada = true;
         notas.push(`Abonado: ${l.desc} (${DOM.motivoAjuste[a.U_Motivo] || a.U_Motivo})`);
+      } else if (a.U_Tipo === 'ADI') {
+        const diferido = round2(l.total - (Number(a.U_VlrFinal) || 0));
+        l.total = round2(Number(a.U_VlrFinal) || 0);
+        l.preco = round2(l.total / (Number(l.qtd) || 1));
+        l.adiado = diferido;
+        if (l.total === 0) l.abonada = true;
+        notas.push(`Cobrança no mês seguinte: ${l.desc} (${brl(diferido)})`);
       } else if (a.U_Tipo === 'AJU') {
         l.total = round2(Number(a.U_VlrFinal) || 0);
         l.preco = round2(l.total / (Number(l.qtd) || 1));
@@ -97,7 +120,7 @@ export function createBillingService({ repos, audit, jobs, integ }) {
         return {
           DocEntry: c.DocEntry, DocNum: c.DocNum, U_CardName: c.U_CardName, U_DiaFat: c.U_DiaFat, U_ModoFat: c.U_ModoFat, U_Status: c.U_Status,
           total: ['OK', 'LIB'].includes(p?.U_Status) && (p.U_Status === 'OK' || liberada) ? p.U_Valor : r.total, calculado: r.total,
-          linhas: r.linhas.length, avisos: r.avisos, servico: r.linhas.some((l) => l.servico),
+          linhas: r.linhas.length, avisos: r.avisos, servico: r.linhas.some((l) => l.servico), pendencias: round2(r.linhas.filter((l) => l.pend).reduce((t, l) => t + l.total, 0)),
           conferencia: { exige, liberada: Boolean(liberada), mudou: p?.U_Status === 'LIB' && !liberada, por: p?.U_LibPor || '', em: p?.U_DtLib || '' },
           parcela: p ? { Code: p.Code, status: p.U_Status, docType: p.U_DocType, docNum: p.U_DocNum, docNum2: p.U_DocNum2 || 0, valor: p.U_Valor, erro: p.U_Erro } : null,
           situacao: situacao(c, comp, p, alerta),
@@ -119,6 +142,7 @@ export function createBillingService({ repos, audit, jobs, integ }) {
 
   /** Conferência: grava a decisão de cada linha (cobrar, abonar, ajustar) e libera a parcela para gerar o documento. */
   async function liberar(req, id, comp, ajustesIn = []) {
+    if (readjust) await readjust.automatico(req, id, comp);
     const c = await repos.contracts.get(id);
     if (!c) throw notFound('Contrato');
     if (!['ATV', 'SUS', 'ENC'].includes(c.U_Status)) throw badRequest('Só contratos ativos, suspensos ou encerrados podem ser faturados.');
@@ -132,14 +156,16 @@ export function createBillingService({ repos, audit, jobs, integ }) {
     if (!Array.isArray(ajustesIn)) throw badRequest('Ajustes inválidos.');
     const ajustes = [];
     let reducao = 0;
-    for (const a of ajustesIn.filter((x) => x && ['ABO', 'AJU'].includes(x.tipo))) {
+    for (const a of ajustesIn.filter((x) => x && ['ABO', 'AJU', 'ADI'].includes(x.tipo))) {
       const idx = Number(a.linha);
       const l = r.linhas[idx];
       if (!l) throw badRequest('Linha do cálculo inválida.');
       if (!DOM.motivoAjuste[a.motivo]) throw badRequest(`Informe o motivo do ajuste em "${l.desc}".`);
       const final = a.tipo === 'ABO' ? 0 : round2(Number(String(a.valor).replace(',', '.')));
       if (!Number.isFinite(final) || final < 0) throw badRequest(`Valor inválido em "${l.desc}".`);
-      reducao = round2(reducao + Math.max(0, l.total - final));
+      if (a.tipo === 'ADI' && final >= l.total) throw badRequest(`"${l.desc}": para cobrar no mês seguinte, informe um valor menor que o calculado (0 = tudo no mês seguinte).`);
+      // Adiar não é perda: só abono e redução contam para a alçada.
+      if (a.tipo !== 'ADI') reducao = round2(reducao + Math.max(0, l.total - final));
       ajustes.push({ idx, l, tipo: a.tipo, final, motivo: a.motivo, obs: String(a.obs || '').slice(0, 254) });
     }
     const alcada = Number(ctx.cfg.FAT_ALCADA_ABONO) || 0;
@@ -162,7 +188,8 @@ export function createBillingService({ repos, audit, jobs, integ }) {
     return { contrato: c.DocNum, comp, calculado: r.total, liberado: final.total, ajustes: final.notas };
   }
 
-  async function generateOne(req, id, comp, { desconto = 0, acrescimo = 0 } = {}) {
+  async function generateOne(req, id, comp, { desconto = 0, acrescimo = 0, descontoProximo = false } = {}) {
+    if (readjust) await readjust.automatico(req, id, comp);
     const c = await repos.contracts.get(id);
     if (!c) throw notFound('Contrato');
     if (!['ATV', 'SUS', 'ENC'].includes(c.U_Status)) throw badRequest('Só contratos ativos, suspensos ou encerrados podem ser faturados.');
@@ -239,6 +266,18 @@ export function createBillingService({ repos, audit, jobs, integ }) {
     await repos.installments.patch(code, { U_Status: 'OK', U_DocType: tipo, U_DocEntry: criados[0].DocEntry, U_DocNum: criados[0].DocNum, U_DocEntry2: criados[1]?.DocEntry || 0,
       U_DocNum2: criados[1]?.DocNum || 0, U_Detalhe: detalhe });
     for (const x of final.linhas.filter((l) => l.multa)) await repos.fines.patch(x.multa, { U_Status: 'FAT', U_Comp: comp });
+    // Pendências: as cobradas agora saem da fila; as adiadas (e o desconto, se pedido) viram pendência do mês seguinte.
+    for (const x of final.todas.filter((l) => l.pend)) await repos.pendings.patch(x.pend, { U_Status: x.abonada && !x.adiado ? 'CAN' : 'FAT', U_Parcela: code });
+    const novaPend = async (descr, valor, itemCode, servico, motivo, obs) => {
+      const k = `P-${uid()}`;
+      await repos.pendings.create({ Code: k, Name: k, U_CtrEntry: c.DocEntry, U_CompOrig: comp, U_CompDest: proxComp(comp), U_Descr: String(descr).slice(0, 150),
+        U_ItemCode: itemCode || '', U_Valor: round2(valor), U_Servico: servico ? 'S' : 'N', U_Status: 'ABE', U_Parcela: '', U_Motivo: motivo || 'OUT', U_Obs: String(obs || '').slice(0, 254) });
+    };
+    for (const x of final.todas.filter((l) => l.adiado > 0)) {
+      const aj = ajustes.find((a) => a.U_Tipo === 'ADI' && a.U_Descr === x.desc.slice(0, 150));
+      await novaPend(x.desc.replace(/^Diferença de \d{2}\/\d{4}: /, ''), x.adiado, x.ItemCode, x.servico, aj?.U_Motivo, aj?.U_Obs);
+    }
+    if (descontoProximo && desconto > 0) await novaPend('Desconto concedido na parcela', desconto, principal[0].ItemCode, false, 'NEG', 'Desconto a recuperar no mês seguinte');
     audit.record(req, { action: 'faturar', entity: 'contrato', id: c.DocEntry, after: { comp, tipo, doc: criados.map((d) => d.DocNum), valor } });
     return { contrato: c.DocNum, cliente: c.U_CardName, docType: tipo, docTypeName: DOM.modoFat[tipo], docNum: criados[0].DocNum, docNum2: criados[1]?.DocNum || 0, valor };
   }
@@ -265,11 +304,85 @@ export function createBillingService({ repos, audit, jobs, integ }) {
     for (const m of await repos.fines.list({ ctr: p.U_CtrEntry, status: 'FAT' })) {
       if (m.U_Comp === p.U_Comp) await repos.fines.patch(m.Code, { U_Status: 'REP', U_Comp: '' });
     }
+    for (const pe of await repos.pendings.list({ ctr: p.U_CtrEntry })) {
+      if (pe.U_Parcela === code && ['FAT', 'CAN'].includes(pe.U_Status)) await repos.pendings.patch(pe.Code, { U_Status: 'ABE', U_Parcela: '' });
+      else if (pe.U_CompOrig === p.U_Comp && pe.U_Status === 'ABE') await repos.pendings.remove(pe.Code);
+    }
     audit.record(req, { action: 'liberar_refaturamento', entity: 'parcela', id: code, before: { U_Status: p.U_Status }, after: { U_Status: 'CAN' } });
     return repos.installments.get(code);
   }
 
-  return { list, preview, liberar, generateOne, generateBatch, release, precisaConferir };
+  /**
+   * Carteira: previsão do faturamento dos próximos meses por contrato e saldo a faturar até o fim da vigência.
+   * Considera os itens já entregues pela regra de cada um (mensalidade, pro-rata, grupos) e as pendências em aberto.
+   * Excedente de franquia, consumo e horas do operador dependem de leitura/apontamento: ficam fora e o contrato é marcado como "variável".
+   */
+  async function carteira({ meses = 12, branches } = {}) {
+    meses = Math.min(36, Math.max(1, Number(meses) || 12));
+    const atual = compDe(hoje());
+    const comps = [atual];
+    while (comps.length < meses) comps.push(proxComp(comps.at(-1)));
+    const [ctrs, regras, cfg, pendencias] = await Promise.all([repos.contracts.billable({ branches }), repos.rules.map(), repos.settings.all(), repos.pendings.list({ status: 'ABE' })]);
+    const ctxVazio = { regras, cfg, leituras: [], foras: [], multas: [], apontamentos: [], pendencias };
+    const parcelas = {};
+    for (const comp of comps.slice(0, 2)) for (const p of await repos.installments.byComp(comp)) parcelas[`${p.U_CtrEntry}-${comp}`] = p;
+    const linhas = [];
+    for (const c of ctrs.filter((x) => ['ATV', 'SUS'].includes(x.U_Status))) {
+      const fimVig = c.U_DtFim ? compDe(c.U_DtFim) : '';
+      const valores = {};
+      let variavel = false;
+      for (const comp of comps) {
+        if (fimVig && comp > fimVig) break;
+        const p = parcelas[`${c.DocEntry}-${comp}`];
+        if (p && p.U_Status === 'OK') {
+          valores[comp] = { valor: round2(p.U_Valor), faturado: true };
+          continue;
+        }
+        const r = calc(c, comp, ctxVazio);
+        if ((c.SPS_LCT1Collection || []).some((l) => Number(l.U_Franquia) > 0 || (l.U_TipoLinha === 'MO' && l.U_UnidCobr !== 'M'))
+          || (c.SPS_LCT2Collection || []).some((g) => Number(g.U_Franquia) > 0)) variavel = true;
+        if (r.faturavel) valores[comp] = { valor: r.total, faturado: false };
+      }
+      // saldo até o fim da vigência (limite de 5 anos para contratos sem fim)
+      let saldo = 0;
+      let comp = atual;
+      for (let i = 0; i < 60 && (!fimVig || comp <= fimVig); i++, comp = proxComp(comp)) {
+        if (parcelas[`${c.DocEntry}-${comp}`]?.U_Status === 'OK') continue;
+        const r = i < comps.length && valores[comp] ? { faturavel: true, total: valores[comp].valor } : calc(c, comp, { ...ctxVazio, pendencias: [] });
+        if (r.faturavel) saldo += r.total;
+      }
+      const total = round2(Object.values(valores).filter((v) => !v.faturado).reduce((s, v) => s + v.valor, 0));
+      if (!total && !saldo) continue;
+      linhas.push({ DocEntry: c.DocEntry, DocNum: c.DocNum, cliente: c.U_CardName, fim: c.U_DtFim || '', indice: c.U_Indice || '', gestor: c.U_Gestor || '',
+        regiao: c.U_Regiao || '', valores, total, saldo: round2(saldo), variavel, semFim: !c.U_DtFim });
+    }
+    const totais = Object.fromEntries(comps.map((k) => [k, round2(linhas.reduce((s, l) => s + (l.valores[k]?.valor || 0), 0))]));
+    const faturado = round2(linhas.reduce((s, l) => s + Object.values(l.valores).filter((v) => v.faturado).reduce((t, v) => t + v.valor, 0), 0));
+    return { comps, linhas: linhas.sort((a, b) => b.saldo - a.saldo), totais, faturado, total: round2(linhas.reduce((s, l) => s + l.total, 0)),
+      saldo: round2(linhas.reduce((s, l) => s + l.saldo, 0)), pendencias: round2(pendencias.reduce((s, p) => s + Number(p.U_Valor || 0), 0)) };
+  }
+
+  /** Pendências de faturamento (diferenças a cobrar). */
+  async function pendencias({ status } = {}) {
+    const [rows, ctrs] = await Promise.all([repos.pendings.list({ status }), repos.contracts.open()]);
+    const nome = Object.fromEntries(ctrs.map((c) => [c.DocEntry, c]));
+    return rows.map((p) => ({ ...p, DocNum: nome[p.U_CtrEntry]?.DocNum || p.U_CtrEntry, cliente: nome[p.U_CtrEntry]?.U_CardName || '' }));
+  }
+
+  async function cancelarPendencia(req, code, obs) {
+    const p = await repos.pendings.get(code);
+    if (!p) throw notFound('Pendência');
+    if (p.U_Status !== 'ABE') throw badRequest('Esta pendência já foi cobrada ou cancelada.');
+    if (!String(obs || '').trim()) throw badRequest('Informe o motivo do cancelamento.');
+    const reducao = round2(Number(p.U_Valor) || 0);
+    const c0 = await repos.settings.all();
+    if (reducao > (Number(c0.FAT_ALCADA_ABONO) || 0) && !req.user.perms.includes('faturamento.abonar')) throw forbidden('Valor acima da sua alçada: peça a um gestor.');
+    await repos.pendings.patch(code, { U_Status: 'CAN', U_Obs: String(obs).slice(0, 254) });
+    audit.record(req, { action: 'cancelar_pendencia', entity: 'contrato', id: p.U_CtrEntry, after: { code, valor: p.U_Valor, obs } });
+    return { ok: true };
+  }
+
+  return { list, preview, liberar, generateOne, generateBatch, release, precisaConferir, carteira, pendencias, cancelarPendencia };
 }
 
 export { DOC_SET };

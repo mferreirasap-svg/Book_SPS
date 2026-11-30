@@ -27,7 +27,7 @@ export default async function faturamentoRoutes(app, { deps }) {
 
   app.post('/billing/generate-one', { preHandler: can('faturamento.gerar') }, async (req) => {
     const { comp, contrato, desconto, acrescimo } = req.body || {};
-    return billing.generateOne(req, Number(contrato), compOk(comp), { desconto, acrescimo });
+    return billing.generateOne(req, Number(contrato), compOk(comp), { desconto, acrescimo, descontoProximo: req.body?.descontoProximo === true });
   });
 
   app.post('/billing/liberar', { preHandler: can('faturamento.conferir') }, async (req) => {

@@ -197,6 +197,18 @@ Detalhes e decisões a validar: `docs/proximas-etapas/01-levantamento-macromaq.m
 
 Demonstração: `leiturista` / `Demo2026senha` mostra a visão do funcionário de campo.
 
+## Gestão do contrato, carteira, reajuste e integrações (versão 7 — pontos da rescisão com a Loc1)
+
+Análise ponto a ponto: `docs/proximas-etapas/02-pontos-rescisao-loc1.md`.
+
+- **Gestor, equipe e região** no contrato; vão para chamados e OS; filtros nas três telas ("Meus contratos").
+- **Carteira e reajustes** (menu Locação): previsão de faturamento por mês e saldo até o fim dos contratos (exporta para Excel);
+  contratos com reajuste vencendo e o acumulado de 12 meses do índice; tabela de índices. `REAJ_AUTO = S` aplica sozinho ao faturar.
+- **Pendências de faturamento:** na conferência, "cobrar no mês seguinte"; na geração, "o desconto é só adiamento". A diferença entra na próxima parcela.
+- **Chamado de não cliente:** na tela (marcar "ainda não é cliente") ou pelo formulário público `#chamado`; vira **lead** no SAP com um clique.
+- **API com chave** (Administração › Chaves de API): `Authorization: Bearer ak_…`. Salesforce cria contrato por `U_ExtId`
+  (`POST /api/integration/api/contracts`), telemetria envia horímetro (`POST /api/integration/api/readings`), site/sistemas abrem chamados.
+
 ## Integração com o SAP B1 (telas nativas)
 
 Mapa completo, pré-requisitos e roteiro de homologação em `docs/integracao-b1/01-mapa-nativo.md`.

@@ -4,7 +4,7 @@ import { get, post, put, qs } from '../api.js';
 import { filtro, S } from '../state.js';
 
 export async function render(root, _p, c) {
-  const abas = [['usuarios', 'Usuários', 'admin.usuarios'], ['parametros', 'Parâmetros', 'admin.parametros'], ['b1', 'SAP B1', 'admin.instalar'], ['auditoria', 'Auditoria', 'auditoria.ver']]
+  const abas = [['usuarios', 'Usuários', 'admin.usuarios'], ['parametros', 'Parâmetros', 'admin.parametros'], ['b1', 'SAP B1', 'admin.instalar'], ['api', 'Chaves de API', 'admin.api'], ['auditoria', 'Auditoria', 'auditoria.ver']]
     .filter(([, , p]) => c.can(p));
   const f = filtro('admin', { aba: abas[0]?.[0] });
   if (!abas.some(([k]) => k === f.aba)) f.aba = abas[0][0];
@@ -17,7 +17,7 @@ export async function render(root, _p, c) {
     }
   };
   const box = $('#aba', root);
-  await { usuarios, parametros, b1, auditoria }[f.aba](box);
+  await { usuarios, parametros, b1, api, auditoria }[f.aba](box);
 }
 
 async function usuarios(box) {
@@ -106,6 +106,16 @@ async function parametros(box) {
     <div><label>Avisar documentos de veículos com quantos dias</label><input data-p="VEI_ALERTA_DIAS" type="number" min="1" value="${esc(p.VEI_ALERTA_DIAS)}"></div>
     <div><label>Custo da hora do mecânico (R$, indicadores)</label><input data-p="OFI_CUSTO_HORA" type="number" min="0" step="0.01" value="${esc(p.OFI_CUSTO_HORA)}"></div>
   </div>
+  <h3>Gestão do contrato e reajuste</h3>
+  <p class="sub">Listas separadas por ponto e vírgula. Equipes e regiões servem de filtro em contratos, chamados e OS.</p>
+  <div class="grid">
+    <div class="span2"><label>Equipes técnicas</label><input data-p="EQUIPES" value="${esc(p.EQUIPES)}"></div>
+    <div class="span2"><label>Regiões</label><input data-p="REGIOES" value="${esc(p.REGIOES)}"></div>
+    <div class="span2"><label>Índices de reajuste</label><input data-p="INDICES" value="${esc(p.INDICES)}"></div>
+    <div><label>Reajuste vencido</label><select data-p="REAJ_AUTO">${Object.entries({ N: 'Avisar no painel de reajustes', S: 'Aplicar sozinho ao faturar' }).map(([k, t]) => `<option value="${k}" ${String(p.REAJ_AUTO) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div><label>Avisar reajuste com quantos dias</label><input data-p="REAJ_AVISO_DIAS" type="number" min="0" value="${esc(p.REAJ_AVISO_DIAS)}"></div>
+    <div><label>Chamado de quem não é cliente pelo site (#chamado)</label><select data-p="CHAMADO_PUBLICO">${Object.entries({ S: 'Permitir', N: 'Desligado' }).map(([k, t]) => `<option value="${k}" ${String(p.CHAMADO_PUBLICO) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+  </div>
   <h3>Localização dos técnicos (LGPD)</h3>
   <p class="sub">O celular da empresa envia a posição conforme a política abaixo. O técnico aceita o termo na primeira OS. As posições ficam no banco do Áster (não no SAP) e são apagadas após o prazo.</p>
   <div class="grid">
@@ -173,5 +183,48 @@ async function auditoria(box) {
     const fmt = (j) => (j ? esc(JSON.stringify(JSON.parse(j), null, 2)) : '—');
     modal(`<h2>${esc(r.action)} · ${esc(r.entity)} ${esc(r.entity_id || '')}</h2><h3>Antes</h3><div class="log">${fmt(r.before_json)}</div><h3>Depois</h3><div class="log">${fmt(r.after_json)}</div>
       <div class="dlg-actions"><button type="button" class="primary" data-close>Fechar</button></div>`).onclick = (e) => e.target.closest('[data-close]') && closeModal();
+  };
+}
+
+async function api(box) {
+  const lista = await get('/admin/api-keys');
+  box.innerHTML = `<div class="toolbar"><div class="sub" style="flex:1">Chaves para outros sistemas falarem com o Áster sem usuário e senha: o <b>Salesforce</b> cria contratos a partir da proposta ganha,
+    a <b>telemetria</b> envia horímetro/hodômetro e o site abre chamados. A chave aparece uma única vez; guarde-a no sistema integrado.</div>
+    <button type="button" class="primary" data-k="nova">+ Nova chave</button></div><div id="kNova"></div>
+  <div class="tbl"><table><thead><tr><th>Nome</th><th>Prefixo</th><th>Perfil</th><th>Criada</th><th>Último uso</th><th>Situação</th><th></th></tr></thead><tbody>
+  ${lista.map((k) => `<tr><td><b>${esc(k.nome)}</b></td><td><code>ak_${esc(k.prefixo)}_…</code></td><td>${esc(k.perfil)}</td><td>${esc(String(k.criada_em).slice(0, 16).replace('T', ' '))} · ${esc(k.criada_por)}</td>
+    <td>${k.ultimo_uso ? esc(String(k.ultimo_uso).slice(0, 16).replace('T', ' ')) : '—'}</td><td>${k.ativa ? '<span class="badge b-ATV">Ativa</span>' : '<span class="badge b-ENC">Revogada</span>'}</td>
+    <td class="right">${k.ativa ? `<button type="button" class="mini danger" data-rev="${esc(k.prefixo)}">Revogar</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">Nenhuma chave.</td></tr>'}</tbody></table></div>
+  <h3>Como usar</h3>
+  <p class="sub">Cabeçalho <code>Authorization: Bearer ak_…</code> em todas as chamadas. Respostas em JSON.</p>
+  <div class="tbl"><table><thead><tr><th>Chamada</th><th>Para quê</th></tr></thead><tbody>
+    <tr><td><code>POST /api/integration/api/contracts</code></td><td>Cria ou atualiza o contrato pelo <code>U_ExtId</code> (código da oportunidade no Salesforce). Repetir não duplica. <code>"ativar": true</code> já ativa.</td></tr>
+    <tr><td><code>GET /api/integration/api/contracts/{U_ExtId}</code></td><td>Consulta o contrato (status, itens, entregas).</td></tr>
+    <tr><td><code>POST /api/integration/api/readings</code></td><td>Telemetria: <code>{ "leituras": [{ "ativo", "leitura", "data" }] }</code>. Vale direto no faturamento.</td></tr>
+    <tr><td><code>POST /api/integration/api/tickets</code></td><td>Abre chamado (com <code>cardCode</code> ou, sem ele, como não cliente com <code>empresa</code> e contato).</td></tr>
+    <tr><td><code>GET /api/billing/forecast</code>, <code>GET /api/contracts</code>, <code>GET /api/assets</code></td><td>Consultas para BI e painéis externos.</td></tr>
+  </tbody></table></div>`;
+  box.onclick = async (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.k === 'nova') {
+      $('#kNova', box).innerHTML = `<div class="inline-form"><div><label>Nome (sistema)</label><input id="kNome" placeholder="Salesforce"></div>
+        <button type="button" class="primary" data-k="criar" style="align-self:end">Criar chave</button></div>`;
+      return;
+    }
+    if (b.dataset.k === 'criar') {
+      return acao(async () => {
+        const k = await post('/admin/api-keys', { nome: $('#kNome', box).value });
+        await api(box);
+        $('#kNova', box).innerHTML = `<div class="msg warn">Copie agora — a chave <b>${esc(k.nome)}</b> não será mostrada de novo:<br><code style="user-select:all;word-break:break-all">${esc(k.chave)}</code></div>`;
+      });
+    }
+    if (b.dataset.rev) {
+      if (!(await confirmar({ titulo: 'Revogar chave', texto: 'O sistema que usa esta chave para de acessar o Áster na hora.', ok: 'Revogar', perigo: true }))) return;
+      return acao(async () => {
+        await post(`/admin/api-keys/${encodeURIComponent(b.dataset.rev)}/revoke`);
+        api(box);
+      });
+    }
   };
 }

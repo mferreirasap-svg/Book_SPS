@@ -68,9 +68,10 @@ export function createRepos(sl) {
   };
 
   const contracts = {
-    list: ({ status, q, cardCode, branches }, pg) =>
+    list: ({ status, q, cardCode, branches, gestor, regiao, equipe }, pg) =>
       paged(sl, SET.CTR, {
-        filter: and(status && eq('U_Status', status), cardCode && eq('U_CardCode', cardCode),
+        filter: and(status && eq('U_Status', status), cardCode && eq('U_CardCode', cardCode), gestor && eq('U_Gestor', gestor),
+          regiao && eq('U_Regiao', regiao), equipe && eq('U_Equipe', equipe),
           like(q, ['U_CardName', 'U_CardCode', 'U_Obra']), branchFilter(branches)),
         orderby: 'DocEntry desc',
       }, pg),
@@ -181,10 +182,11 @@ export function createRepos(sl) {
 
   const tickets = {
     ...docRepo(SET.CHA, CH1),
-    list: ({ status, abertos, q, cardCode, ativo, branches }, pg) =>
+    list: ({ status, abertos, q, cardCode, ativo, branches, equipe, regiao, gestor, avulsos }, pg) =>
       paged(sl, SET.CHA, {
         filter: and(status && eq('U_Status', status), abertos && anyOf('U_Status', ['ABE', 'AND', 'AGC']), cardCode && eq('U_CardCode', cardCode),
-          ativo && eq('U_Ativo', ativo), like(q, ['U_CardName', 'U_Assunto', 'U_Ativo', 'U_Contato']), branchFilter(branches)),
+          ativo && eq('U_Ativo', ativo), equipe && eq('U_Equipe', equipe), regiao && eq('U_Regiao', regiao), gestor && eq('U_Gestor', gestor), avulsos && eq('U_CardCode', ''),
+          like(q, ['U_CardName', 'U_Assunto', 'U_Ativo', 'U_Contato']), branchFilter(branches)),
         orderby: 'DocEntry desc',
       }, pg),
     all: ({ abertos, ativo, branches } = {}) =>
@@ -193,10 +195,11 @@ export function createRepos(sl) {
 
   const orders = {
     ...docRepo(SET.OS, OS1),
-    list: ({ status, abertas, tipo, tecnico, de, ate, q, ativo, branches }, pg) =>
+    list: ({ status, abertas, tipo, tecnico, de, ate, q, ativo, branches, equipe, regiao, gestor }, pg) =>
       paged(sl, SET.OS, {
         filter: and(status && eq('U_Status', status), abertas && anyOf('U_Status', ['ABE', 'AGE', 'EXE', 'AOR']), tipo && eq('U_Tipo', tipo),
           tecnico && eq('U_Tecnico', tecnico), de && ge('U_DtAgenda', de), ate && le('U_DtAgenda', ate), ativo && eq('U_Ativo', ativo),
+          equipe && eq('U_Equipe', equipe), regiao && eq('U_Regiao', regiao), gestor && eq('U_Gestor', gestor),
           like(q, ['U_CardName', 'U_Ativo', 'U_Descricao']), branchFilter(branches)),
         orderby: 'DocEntry desc',
       }, pg),
@@ -239,8 +242,24 @@ export function createRepos(sl) {
   };
   const calendar = udt(SET.CAL);
 
+  /* ---- v7: índices e reajustes, pendências de faturamento ---- */
+  const indices = {
+    ...udt(SET.IND),
+    list: (indice) => sl.getAll(query(SET.IND, { filter: indice ? eq('U_Indice', indice) : undefined, orderby: 'U_Comp asc' })),
+    remove: (code) => sl.request('DELETE', `${SET.IND}${key(code)}`),
+  };
+  const readjusts = {
+    ...udt(SET.REJ),
+    list: (ctr) => sl.getAll(query(SET.REJ, { filter: ctr ? eq('U_CtrEntry', Number(ctr)) : undefined, orderby: 'U_Data desc' })),
+  };
+  const pendings = {
+    ...udt(SET.PEN),
+    list: ({ ctr, status } = {}) => sl.getAll(query(SET.PEN, { filter: and(ctr && eq('U_CtrEntry', Number(ctr)), status && eq('U_Status', status)), orderby: 'U_CompOrig asc' })),
+    remove: (code) => sl.request('DELETE', `${SET.PEN}${key(code)}`),
+  };
+
   const period = (from, to) => and(ge('U_Data', from), le('U_Data', to));
 
   return { sl, assets, families, rules, contracts, movements, readings, offPeriods, installments, fines, settings, partners, items, period,
-    tickets, orders, technicians, plans, surveys, operators, appointments, adjustments, vehicleDocs, calendar };
+    tickets, orders, technicians, plans, surveys, operators, appointments, adjustments, vehicleDocs, calendar, indices, readjusts, pendings };
 }

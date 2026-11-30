@@ -1,7 +1,7 @@
 // Estruturas do Áster Rental no SAP B1: tabelas (UDT), campos (UDF) e objetos (UDO).
 // O instalador cria tudo pela Service Layer. Ao mudar algo aqui, incremente SCHEMA_VERSION.
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export const SET = {
   ATV: 'SPSLATV',
@@ -26,6 +26,9 @@ export const SET = {
   FAJ: 'U_SPS_LFAJ',
   DOC: 'U_SPS_LDOC',
   CAL: 'U_SPS_LCAL',
+  IND: 'U_SPS_LIND',
+  REJ: 'U_SPS_LREJ',
+  PEN: 'U_SPS_LPEN',
 };
 export const LN = 'SPS_LCT1Collection'; // itens do contrato
 export const GR = 'SPS_LCT2Collection'; // grupos de cobrança agrupada
@@ -42,7 +45,8 @@ export const DOM = {
   unidCobr: { H: 'Por hora apontada', D: 'Por diária apontada', M: 'Mensal' },
   situacaoLeit: { CON: 'Conferida', PEN: 'Aguardando conferência', REC: 'Recusada' },
   situacaoApo: { LAN: 'Aguardando aprovação', APR: 'Aprovado', REC: 'Recusado' },
-  ajusteFat: { COB: 'Cobrar', ABO: 'Abonar', AJU: 'Ajustar valor' },
+  ajusteFat: { COB: 'Cobrar', ABO: 'Abonar', AJU: 'Ajustar valor', ADI: 'Cobrar no mês seguinte' },
+  statusPend: { ABE: 'A cobrar', FAT: 'Cobrada', CAN: 'Cancelada' },
   motivoAjuste: { COR: 'Cortesia comercial', FAL: 'Falha do equipamento', LEI: 'Erro de leitura', NEG: 'Negociação com o cliente', OUT: 'Outro' },
   tipoDocVei: { LIC: 'Licenciamento anual', IPVA: 'IPVA', SEG: 'Seguro', TAC: 'Tacógrafo / aferição Inmetro', ANTT: 'ANTT / RNTRC', AET: 'AET', OUT: 'Outro' },
   statusDocVei: { PEN: 'Em aberto', PAG: 'Pago', ISE: 'Isento / não se aplica' },
@@ -302,6 +306,30 @@ const v6 = {
 for (const [TableName, TableDescription] of v6.tables) SCHEMA.tables.push({ TableName, TableDescription, TableType: 'bott_NoObject' });
 for (const [t, fs] of Object.entries(v6.fields)) (SCHEMA.fields[t] ||= []).push(...fs);
 
+/* ---- Versão 7: pontos da rescisão com a Loc1 (gestão do contrato, reajuste, carteira, pendências, chamado avulso, API) ---- */
+const v7 = {
+  tables: [['SPS_LIND', 'Locação - Índices de reajuste'], ['SPS_LREJ', 'Locação - Reajustes aplicados'], ['SPS_LPEN', 'Locação - Pendências de faturamento']],
+  fields: {
+    '@SPS_LCTR': [F('Gestor', 'A', 'Gestor do contrato (usuário)', { size: 50 }), F('Equipe', 'A', 'Equipe técnica responsável', { size: 30 }),
+      F('Regiao', 'A', 'Região', { size: 30 }), F('DtBase', 'D', 'Data-base do reajuste'), F('UltReaj', 'D', 'Último reajuste'),
+      F('ExtId', 'A', 'Código no sistema comercial (Salesforce)', { size: 50 })],
+    '@SPS_LCHA': [F('Equipe', 'A', 'Equipe', { size: 30 }), F('Regiao', 'A', 'Região', { size: 30 }), F('Gestor', 'A', 'Gestor', { size: 50 }),
+      F('Empresa', 'A', 'Empresa (não cliente)', { size: 100 }), F('CNPJ', 'A', 'CNPJ/CPF (não cliente)', { size: 20 })],
+    '@SPS_LOS': [F('Equipe', 'A', 'Equipe', { size: 30 }), F('Regiao', 'A', 'Região', { size: 30 }), F('Gestor', 'A', 'Gestor', { size: 50 })],
+    '@SPS_LTEC': [F('Equipe', 'A', 'Equipe', { size: 30 })],
+    '@SPS_LIND': [F('Indice', 'A', 'Índice', { size: 20 }), F('Comp', 'A', 'Mês AAAAMM', { size: 6 }), F('Pct', 'M', 'Variação no mês (%)')],
+    '@SPS_LREJ': [F('CtrEntry', 'N', 'Contrato'), F('Data', 'D', 'Data'), F('Indice', 'A', 'Índice', { size: 20 }), F('Pct', 'M', 'Percentual aplicado'),
+      F('Antes', 'T', 'Valores antes (JSON)'), F('Depois', 'T', 'Valores depois (JSON)'), F('Usuario', 'A', 'Usuário', { size: 50 }),
+      F('Modo', 'A', 'Aplicado', { size: 3, vv: { MAN: 'Manual', AUT: 'Automático' } })],
+    '@SPS_LPEN': [F('CtrEntry', 'N', 'Contrato'), F('CompOrig', 'A', 'Competência de origem', { size: 6 }), F('CompDest', 'A', 'Cobrar a partir de', { size: 6 }),
+      F('Descr', 'A', 'Descrição', { size: 150 }), F('ItemCode', 'A', 'Item', { size: 50 }), F('Valor', 'S', 'Valor'), F('Servico', 'A', 'Serviço', { size: 1 }),
+      F('Status', 'A', 'Situação', { size: 3, vv: DOM.statusPend, def: 'ABE' }), F('Parcela', 'A', 'Cobrada na parcela', { size: 30 }),
+      F('Motivo', 'A', 'Motivo', { size: 3, vv: DOM.motivoAjuste }), F('Obs', 'A', 'Observação', { size: 254 })],
+  },
+};
+for (const [TableName, TableDescription] of v7.tables) SCHEMA.tables.push({ TableName, TableDescription, TableType: 'bott_NoObject' });
+for (const [t, fs] of Object.entries(v7.fields)) (SCHEMA.fields[t] ||= []).push(...fs);
+
 const FTYPE = { A: ['db_Alpha', 'st_None'], N: ['db_Numeric', 'st_None'], D: ['db_Date', 'st_None'], P: ['db_Float', 'st_Price'],
   Q: ['db_Float', 'st_Quantity'], M: ['db_Float', 'st_Measurement'], S: ['db_Float', 'st_Sum'], T: ['db_Memo', 'st_None'] };
 
@@ -376,5 +404,12 @@ export const CFG_DEFAULTS = {
   GEO_RAIO_M: '500',
   GEO_BASE: '',
   GEO_RETENCAO_DIAS: '90',
+  // v7 — gestão do contrato, reajuste, chamado avulso
+  EQUIPES: 'Pós-venda Capital;Pós-venda Interior;Frota leve',
+  REGIOES: 'Grande BH;Região Central;Norte de Minas;Triângulo',
+  INDICES: 'IPCA;IGP-M;INPC',
+  REAJ_AUTO: 'N',
+  REAJ_AVISO_DIAS: '30',
+  CHAMADO_PUBLICO: 'S',
   SCHEMA_VERSION: '0',
 };

@@ -11,17 +11,18 @@ export default async function posvendaRoutes(app, { deps }) {
   /* ---- chamados ---- */
   app.get('/tickets', { preHandler: can('chamados.ver') }, async (req) =>
     A.listTickets(req, { status: req.query.status, abertos: req.query.abertos === '1', q: req.query.q, cardCode: req.query.cliente, ativo: req.query.ativo,
-      sla: req.query.sla }, pagina(req.query)));
+      sla: req.query.sla, equipe: req.query.equipe, regiao: req.query.regiao, gestor: req.query.gestor, avulsos: req.query.avulsos === '1' }, pagina(req.query)));
   app.get('/tickets/:id', { preHandler: can('chamados.ver') }, async (req) => A.getTicket(req.params.id));
   app.post('/tickets', { preHandler: can('chamados.editar') }, async (req) => A.createTicket(req, req.body || {}));
   app.put('/tickets/:id', { preHandler: can('chamados.editar') }, async (req) => A.updateTicket(req, req.params.id, req.body || {}));
   app.post('/tickets/:id/interactions', { preHandler: can('chamados.editar') }, async (req) => A.interact(req, req.params.id, req.body || {}));
+  app.post('/tickets/:id/customer', { preHandler: can('chamados.editar') }, async (req) => A.vincularCliente(req, req.params.id, req.body || {}));
   app.post('/tickets/:id/order', { preHandler: can('os.editar') }, async (req) => A.orderFromTicket(req, req.params.id, req.body || {}));
 
   /* ---- ordens de serviço ---- */
   app.get('/orders', { preHandler: can('os.ver') }, async (req) =>
     A.listOrders(req, { status: req.query.status, abertas: req.query.abertas === '1', tipo: req.query.tipo, tecnico: req.query.tecnico, de: req.query.de,
-      ate: req.query.ate, q: req.query.q, ativo: req.query.ativo }, pagina(req.query)));
+      ate: req.query.ate, q: req.query.q, ativo: req.query.ativo, equipe: req.query.equipe, regiao: req.query.regiao, gestor: req.query.gestor }, pagina(req.query)));
   app.get('/orders/:id', { preHandler: can('os.ver') }, async (req) => A.getOrder(req, req.params.id));
   app.post('/orders', { preHandler: can('os.editar') }, async (req) => A.createOrder(req, req.body || {}));
   app.post('/orders/:id/schedule', { preHandler: can('os.editar') }, async (req) => A.scheduleOrder(req, req.params.id, req.body || {}));
@@ -71,7 +72,7 @@ export default async function posvendaRoutes(app, { deps }) {
       return repo.get(req.params.code);
     });
   };
-  cadastro('/technicians', repos.technicians, 'tecnico', { U_Login: 50, U_Fone: 30, U_Email: 100, U_Especial: 100, U_Filial: 'n', U_Ativo: 'sn', U_EmpID: 'n' });
+  cadastro('/technicians', repos.technicians, 'tecnico', { U_Login: 50, U_Fone: 30, U_Email: 100, U_Especial: 100, U_Filial: 'n', U_Ativo: 'sn', U_EmpID: 'n', U_Equipe: 30 });
   cadastro('/plans', repos.plans, 'plano', { U_Familia: 50, U_IntMed: 'n', U_IntDias: 'n', U_Aviso: 'n', U_Checklist: 4000, U_Ativo: 'sn' });
 
   /* ---- satisfação, histórico e painel ---- */

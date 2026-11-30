@@ -190,6 +190,7 @@ export function createIntegrationService({ repos, audit }) {
     if (!t) throw notFound('Chamado');
     return enviar(req, 'chamado', t.DocEntry, 'ServiceCalls', async () => {
       if (c0.PV_SERVICECALL !== 'S') return { ignorado: 'Chamada de serviço nativa desligada nos parâmetros.' };
+      if (!t.U_CardCode) return { ignorado: 'Chamado de não cliente: vai para o SAP quando for vinculado a um cliente ou lead.' };
       const at = t.U_Ativo ? await repos.assets.get(t.U_Ativo) : null;
       const os = t.U_OsEntry ? await repos.orders.get(t.U_OsEntry) : null;
       const tec = os?.U_Tecnico ? await repos.technicians.get(os.U_Tecnico) : null;

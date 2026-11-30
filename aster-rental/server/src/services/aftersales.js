@@ -113,21 +113,28 @@ export function createAfterSalesService({ repos, audit, integ, posicoes }) {
   async function createTicket(req, input) {
     const cardCode = str(input.cardCode, 15);
     const bp = cardCode ? await repos.partners.get(cardCode) : null;
-    if (!bp) throw badRequest('Escolha o cliente.');
+    // Chamado de quem ainda não é cliente (prospect, obra vizinha, indicação): exige empresa ou nome e um contato.
+    const avulso = !cardCode && sn(input.avulso) === 'S';
+    if (!bp && !avulso) throw badRequest('Escolha o cliente.');
+    if (avulso && !str(input.empresa, 100)) throw badRequest('Informe a empresa ou o nome de quem está pedindo.');
+    if (avulso && !str(input.fone, 30) && !str(input.email, 100)) throw badRequest('Informe um telefone ou e-mail para retorno.');
     const assunto = str(input.assunto, 150);
     if (!assunto) throw badRequest('Informe o assunto do chamado.');
     const tipo = DOM.tipoCha[input.tipo] ? input.tipo : 'MAN';
     let prior = DOM.prioridade[input.prior] ? input.prior : 'MED';
     const parado = tipo === 'PAR' || sn(input.parado) === 'S' ? 'S' : 'N';
     if (parado === 'S' && PRIOR_ORDEM.indexOf(prior) < PRIOR_ORDEM.indexOf('ALT')) prior = 'ALT';
-    const { at, c } = await vinculo({ cardCode, ctr: input.ctr, ativo: str(input.ativo, 50) });
+    const v = await vinculo({ cardCode, ctr: avulso ? undefined : input.ctr, ativo: str(input.ativo, 50) });
+    const at = v.at;
+    const c = avulso ? null : v.c; // não cliente: o equipamento pode ser citado, mas o contrato de outro cliente não é vinculado
     const fotos = validarFotos(input.fotos, 3);
     const c0 = await cfg();
     const sla = slaHoras(c0, prior);
     const ab = agora();
     const rec = {
-      U_CardCode: bp.CardCode, U_CardName: bp.CardName, U_Contato: str(input.contato, 100), U_Fone: str(input.fone, 30),
-      U_Email: str(input.email || bp.EmailAddress, 100), U_CtrEntry: c ? c.DocEntry : 0, U_Ativo: at ? at.Code : '', U_Tipo: tipo,
+      U_CardCode: bp?.CardCode || '', U_CardName: bp?.CardName || `${str(input.empresa, 80)} (não cliente)`, U_Contato: str(input.contato, 100), U_Fone: str(input.fone, 30),
+      U_Email: str(input.email || bp?.EmailAddress, 100), U_Empresa: avulso ? str(input.empresa, 100) : '', U_CNPJ: avulso ? str(input.cnpj, 20) : '',
+      U_Equipe: str(input.equipe, 30) || c?.U_Equipe || '', U_Regiao: str(input.regiao, 30) || c?.U_Regiao || '', U_Gestor: c?.U_Gestor || '', U_CtrEntry: c ? c.DocEntry : 0, U_Ativo: at ? at.Code : '', U_Tipo: tipo,
       U_Origem: DOM.origemCha[input.origem] ? input.origem : 'TEL', U_Prior: prior, U_Status: 'ABE', U_Assunto: assunto,
       U_Descricao: str(input.descricao, 4000), U_Parado: parado, U_Abertura: ab, U_PrazoResp: addHoras(ab, sla.resp), U_PrazoSol: addHoras(ab, sla.sol),
       U_DtResp: '', U_DtSol: '', U_Respons: str(input.respons, 50) || (req.user?.portal ? '' : req.user?.login || ''), U_OsEntry: 0,
@@ -137,6 +144,30 @@ export function createAfterSalesService({ repos, audit, integ, posicoes }) {
     audit.record(req, { action: 'criar', entity: 'chamado', id: r.DocEntry, after: { ...rec, [CH1]: undefined } });
     await espelhar.chamado(req, r.DocEntry);
     return getTicket(r.DocEntry);
+  }
+
+  /**
+   * Chamado de não cliente: vincula a um cliente já cadastrado no SAP (cardCode) ou cria o cadastro como Lead
+   * (parceiro de negócio do tipo "cliente potencial") com os dados informados. Depois disso segue como qualquer chamado.
+   */
+  async function vincularCliente(req, id, { cardCode } = {}) {
+    const t = await repos.tickets.get(id);
+    if (!t) throw notFound('Chamado');
+    if (t.U_CardCode) throw badRequest('Este chamado já tem cliente.');
+    let bp;
+    if (cardCode) {
+      bp = await repos.partners.get(str(cardCode, 15));
+      if (!bp) throw badRequest('Cliente não encontrado no SAP B1.');
+    } else {
+      const code = `L${String(t.DocEntry).padStart(6, '0')}`;
+      bp = (await repos.partners.get(code)) || (await sl.request('POST', 'BusinessPartners', { CardCode: code, CardName: str(t.U_Empresa || t.U_Contato, 100),
+        CardType: 'cLid', FederalTaxID: str(t.U_CNPJ, 32), Phone1: str(t.U_Fone, 20), EmailAddress: str(t.U_Email, 100),
+        Notes: `Lead criado a partir do chamado ${t.DocNum} (Áster).` }));
+    }
+    await repos.tickets.update(id, { U_CardCode: bp.CardCode, U_CardName: bp.CardName, U_Email: t.U_Email || bp.EmailAddress || '' }, t.U_Versao);
+    audit.record(req, { action: cardCode ? 'vincular_cliente' : 'criar_lead', entity: 'chamado', id, after: { CardCode: bp.CardCode } });
+    await espelhar.chamado(req, id);
+    return getTicket(id);
   }
 
   async function updateTicket(req, id, input) {
@@ -274,7 +305,14 @@ export function createAfterSalesService({ repos, audit, integ, posicoes }) {
       U_CheckIn: '', U_CheckOut: '', U_Medidor: 0, U_Checklist: '{}', U_Fotos: '[]', U_Respons: '', U_DocResp: '', U_Assinatura: '',
       U_Parada: parada, U_DtParada: dtParada, U_ForaCode: foraCode, U_Orc: '', U_OrcAprov: '', U_Valor: 0, U_DocType: '', U_DocEntry: 0, U_DocNum: 0,
       U_Filial: Number(c?.U_Filial || at.U_Filial) || 1, U_Usuario: req.user?.login || 'sistema', [OS1]: [],
+      U_Equipe: c?.U_Equipe || '', U_Regiao: c?.U_Regiao || '', U_Gestor: c?.U_Gestor || '',
     };
+    if (!rec.U_Equipe && tecnico) rec.U_Equipe = (await repos.technicians.get(tecnico))?.U_Equipe || '';
+    if (Number(input.cha)) {
+      const ch = await repos.tickets.get(Number(input.cha));
+      rec.U_Equipe ||= ch?.U_Equipe || '';
+      rec.U_Regiao ||= ch?.U_Regiao || '';
+    }
     const ops = [{ method: 'POST', path: SET.OS, body: { ...rec, U_Versao: 0 } }];
     if (parada === 'S') {
       ops.push({ method: 'POST', path: SET.FORA, body: { Code: foraCode, Name: foraCode, U_CtrEntry: c.DocEntry, U_CtrLine: linha.LineId, U_Ativo: at.Code,
@@ -782,7 +820,7 @@ export function createAfterSalesService({ repos, audit, integ, posicoes }) {
     };
   }
 
-  return {
+  return { vincularCliente,
     listTickets, getTicket, createTicket, updateTicket, interact, orderFromTicket,
     listOrders, getOrder, createOrder, orderFromReturn, scheduleOrder, startOrder, saveOrder, quoteOrder, concludeOrder, cancelOrder,
     preventive, preventiveOrder, preventivasVencidas, mensagemCliente, publicSurvey, answerSurvey, surveys, assetHistory, dashboard, tecnicoDo,

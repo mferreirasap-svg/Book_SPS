@@ -13,21 +13,24 @@ let aux; // regras, famílias, ativos disponíveis, histórico
 export async function render(root, params, c) {
   ctx = c;
   if (params.id || params.novo) return editor(root, params);
-  const f = filtro('contratos', { status: '', q: '', page: 1 });
-  const r = await get(`/contracts${qs({ ...f, size: 50 })}`);
+  const f = filtro('contratos', { status: '', q: '', page: 1, gestor: '', regiao: '' });
+  const [r, users] = await Promise.all([get(`/contracts${qs({ ...f, size: 50 })}`), get('/lookup/users').catch(() => [])]);
   root.innerHTML = `<div class="card"><div class="toolbar">
     <div><label>Status</label><select data-f="status">${options(DOM.statusContrato, f.status, { vazio: 'Todos' })}</select></div>
+    <div><label>Gestor</label><select data-f="gestor"><option value="">Todos</option><option value="${esc(S.user.login)}" ${f.gestor === S.user.login ? 'selected' : ''}>Meus contratos</option>
+      ${users.filter((u) => u.login !== S.user.login).map((u) => `<option value="${esc(u.login)}" ${f.gestor === u.login ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div>
+    <div><label>Região</label><select data-f="regiao"><option value="">Todas</option>${(S.cfg.REGIOES || []).map((x) => `<option ${f.regiao === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
     <div style="flex:1" class="search"><label>Buscar</label>${SEARCH}<input data-f="q" value="${esc(f.q)}" placeholder="cliente, código, obra"></div>
     ${c.can('contratos.editar') ? '<button class="primary" type="button" data-a="novo">+ Novo contrato</button>' : ''}</div>
   <div class="tbl"><table><thead><tr><th>Nº</th><th>Cliente</th><th>Obra / local</th><th>Início</th><th>Fim</th><th class="num">Itens</th><th>Documento</th><th>Status</th></tr></thead><tbody>
-  ${r.items.map((x) => `<tr class="click" data-id="${x.DocEntry}"><td>${SETA}<b>${x.DocNum}</b></td><td>${esc(x.U_CardName)}</td><td>${esc(x.U_Obra)}</td>
+  ${r.items.map((x) => `<tr class="click" data-id="${x.DocEntry}"><td>${SETA}<b>${x.DocNum}</b></td><td>${esc(x.U_CardName)}${x.U_Gestor ? ` <span class="sub">gestor ${esc(x.U_Gestor)}</span>` : ''}</td><td>${esc(x.U_Obra)}${x.U_Regiao ? ` <span class="sub">${esc(x.U_Regiao)}</span>` : ''}</td>
     <td>${fmtD(x.U_DtInicio)}</td><td>${fmtD(x.U_DtFim)}</td><td class="num">${(x[LN] || []).filter((l) => l.U_StatusL !== 'DEV').length || (x[LN] || []).length}</td>
     <td>${esc(DOM.modoFat[x.U_ModoFat] || '')}</td><td>${badge(x.U_Status, DOM.statusContrato)}</td></tr>`).join('')
     || '<tr><td colspan="8" class="empty">Nenhum contrato.</td></tr>'}</tbody></table></div>${pager(r)}</div>`;
   const reload = () => render(root, {}, ctx);
   root.onchange = (ev) => {
-    if (ev.target.dataset.f === 'status') {
-      f.status = ev.target.value;
+    if (['status', 'gestor', 'regiao'].includes(ev.target.dataset.f)) {
+      f[ev.target.dataset.f] = ev.target.value;
       f.page = 1;
       reload();
     }
@@ -71,6 +74,8 @@ async function editor(root, params) {
   aux.b1 = await get('/b1/lists?k=filiais,vendedores,condicoes,projetos').catch(() => ({}));
   aux.enderecos = E.U_CardCode ? await get(`/b1/addresses/${encodeURIComponent(E.U_CardCode)}`).catch(() => []) : [];
   aux.operadores = await get('/operators').catch(() => []);
+  aux.usuarios = await get('/lookup/users').catch(() => []);
+  aux.reajustes = E.DocEntry ? await get(`/readjust/history?ctr=${E.DocEntry}`).catch(() => []) : [];
   draw(root);
 }
 
@@ -127,7 +132,13 @@ function draw(root) {
     <div><label>Vendedor</label>${b1sel('U_SlpCode', aux.b1?.vendedores, '(padrão)', 'number')}</div>
     <div><label>Condição de pagamento</label>${b1sel('U_CondPgto', aux.b1?.condicoes, '(padrão do cliente)', 'number')}</div>
     <div><label>Projeto (resultado por obra)</label>${b1sel('U_Projeto', aux.b1?.projetos, '(sem projeto)')}</div>
-    <div><label>Índice de reajuste</label>${h('U_Indice', 'text', 'placeholder="IGP-M, IPCA…"')}</div>
+    <div><label>Índice de reajuste</label><select data-h="U_Indice" ${ro}><option value="">(sem reajuste)</option>${(S.cfg.INDICES || []).map((x) => `<option ${E.U_Indice === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}
+      ${E.U_Indice && !(S.cfg.INDICES || []).includes(E.U_Indice) ? `<option selected>${esc(E.U_Indice)}</option>` : ''}</select></div>
+    <div><label>Data-base do reajuste${E.U_UltReaj ? ` <span class="sub">(último: ${fmtD(E.U_UltReaj)})</span>` : ''}</label>${h('U_DtBase', 'date', `placeholder="início"`)}</div>
+    <div><label>Gestor do contrato</label><select data-h="U_Gestor" ${ro}><option value="">—</option>${aux.usuarios.map((u) => `<option value="${esc(u.login)}" ${E.U_Gestor === u.login ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div>
+    <div><label>Equipe técnica responsável</label><select data-h="U_Equipe" ${ro}><option value="">—</option>${(S.cfg.EQUIPES || []).map((x) => `<option ${E.U_Equipe === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+    <div><label>Região</label><select data-h="U_Regiao" ${ro}><option value="">—</option>${(S.cfg.REGIOES || []).map((x) => `<option ${E.U_Regiao === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+    <div><label>Código no sistema comercial</label>${h('U_ExtId', 'text', 'placeholder="ex.: oportunidade do Salesforce" maxlength="50"')}</div>
     <div><label>Conferência antes de faturar</label><select data-h="U_Conferir" ${ro} title="Pela regra geral: contratos com franquia/excedente ou mão de obra passam pela conferência; mensalidade fixa sai direto.">${options(DOM.conferir, E.U_Conferir || '')}</select></div>
     <div class="span2"><label>Observações</label><textarea data-h="U_Obs" ${ro}>${esc(E.U_Obs || '')}</textarea></div>
   </div>
@@ -190,6 +201,8 @@ function historico() {
   return `<h3>Parcelas</h3><div class="tbl"><table><thead><tr><th>Competência</th><th>Documento</th><th class="num">Valor</th><th>Status</th></tr></thead><tbody>
     ${h.parcelas.map((p) => `<tr><td>${compFmt(p.U_Comp)}</td><td>${esc(DOM.modoFat[p.U_DocType] || '')} ${p.U_DocNum ? `nº ${p.U_DocNum}` : ''}</td><td class="num">${brl(p.U_Valor)}</td>
       <td>${badge(p.U_Status, DOM.statusFat)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Nenhuma parcela gerada.</td></tr>'}</tbody></table></div>
+  ${(aux.reajustes || []).length ? `<h3>Reajustes</h3><div class="tbl"><table><thead><tr><th>Data</th><th>Índice</th><th class="num">Percentual</th><th>Aplicado</th><th>Usuário</th></tr></thead><tbody>
+    ${aux.reajustes.map((x) => `<tr><td>${fmtD(x.U_Data)}</td><td>${esc(x.U_Indice)}</td><td class="num">${String(x.U_Pct).replace('.', ',')}%</td><td>${x.U_Modo === 'AUT' ? 'Automático' : 'Manual'}</td><td>${esc(x.U_Usuario)}</td></tr>`).join('')}</tbody></table></div>` : ''}
   <h3>Movimentações</h3><div class="tbl"><table><thead><tr><th>Nº</th><th>Data</th><th>Tipo</th><th>Equipamento</th><th>Responsável</th><th>Usuário</th><th>SAP B1</th><th></th></tr></thead><tbody>
     ${h.movimentos.map((m) => `<tr><td>${m.DocNum}</td><td>${fmtD(m.U_Data)}</td><td>${esc(DOM.tipoMov[m.U_Tipo] || m.U_Tipo)}</td><td>${esc(m.U_Ativo)}${m.U_AtivoNovo ? ` → ${esc(m.U_AtivoNovo)}` : ''}</td>
       <td>${esc(m.U_Respons)}</td><td>${esc(m.U_Usuario)}</td><td>${m.U_DocNumB1 ? `${esc({ ENTREGA: 'Remessa', DEVOLUCAO: 'Retorno', TRANSF: 'Transf.' }[m.U_DocTipo] || String(m.U_DocTipo || '').replace(/ENTREGA/g, 'Remessa').replace(/DEVOLUCAO/g, 'Retorno'))} ${m.U_DocNumB1}` : '—'}</td><td class="right"><button type="button" class="mini" data-termo="${m.DocEntry}">Termo</button></td></tr>`).join('')

@@ -258,6 +258,23 @@ export function demoSeed() {
   sets.U_SPS_LAPO = [];
   sets.U_SPS_LFAJ = [];
   sets.U_SPS_LDOC = [];
+  // v7: índices de reajuste (valores mensais de DEMONSTRAÇÃO, não oficiais), reajustes aplicados e pendências de faturamento.
+  sets.U_SPS_LIND = [];
+  {
+    const base = { IPCA: [0.42, 0.16, 0.38, 0.29, 0.44, 0.21, 0.12, 0.26, 0.48, 0.33, 0.39, 0.52], 'IGP-M': [0.61, -0.47, 0.89, 0.35, -0.21, 0.74, 0.18, 0.95, -0.12, 0.51, 0.27, 0.66],
+      INPC: [0.37, 0.19, 0.41, 0.24, 0.40, 0.17, 0.15, 0.31, 0.45, 0.29, 0.35, 0.49] };
+    let d = `${h.slice(0, 8)}01`;
+    const meses = [];
+    for (let i = 0; i < 30; i++) {
+      d = `${addDias(d, -1).slice(0, 8)}01`;
+      meses.unshift(d.slice(0, 7).replace('-', ''));
+    }
+    for (const [ind, vals] of Object.entries(base)) {
+      meses.forEach((m, i) => sets.U_SPS_LIND.push({ Code: `${ind}-${m}`, Name: `${ind}-${m}`, U_Indice: ind, U_Comp: m, U_Pct: vals[(i * 7) % 12] }));
+    }
+  }
+  sets.U_SPS_LREJ = [];
+  sets.U_SPS_LPEN = [];
   sets.U_SPS_LCAL = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((f, i) => ({ Code: `MG-${f}`, Name: `MG-${f}`, U_UF: 'MG', U_Final: f,
     U_MesLic: 3 + Math.floor(i / 2), U_MesIPVA: 1 + Math.floor(i / 4) }));
   sets.U_SPS_LPES = [
