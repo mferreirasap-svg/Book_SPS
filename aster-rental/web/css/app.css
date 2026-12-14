@@ -236,3 +236,33 @@ button.pt-item:hover{background:#EEF6FA}
 #modal.largo select[data-k=tipo]{min-width:200px}
 #modal.largo select[data-k=motivo],#modal.largo input[data-k=obs]{width:100%;min-width:180px}
 #modal.largo input[data-k=obs]{margin-top:4px}
+/* versão 8: configurações */
+.seg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.seg,.mod{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:4px;padding:12px;cursor:pointer;background:#fff}
+.seg{flex-direction:column;gap:4px;position:relative}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg.on,.mod.on{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+.seg.off{opacity:.55;cursor:not-allowed}
+.mod input{width:auto;margin-top:3px}
+.mod span.sub,.seg span.sub{display:block;margin-top:2px}
+.mod-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:8px}
+.cfg-split{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px}
+.cfg-nav{display:flex;flex-direction:column;gap:2px}
+.cfg-nav button{text-align:left;display:flex;justify-content:space-between;border:0;background:none;padding:8px 10px;border-radius:4px;color:var(--ink)}
+.cfg-nav button span{color:var(--muted);font-size:12px}
+.cfg-nav button.on{background:var(--bluebg);font-weight:600}
+.params{display:flex;flex-direction:column}
+.param{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}
+.param label{font-weight:600;color:var(--ink);margin:0}
+.param .ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.param .ctl select,.param .ctl>input{max-width:420px}
+.param .alt{color:#8A4B08}
+.sla{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.moeda{display:flex;gap:6px;align-items:center}
+.listas{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.lista ul{list-style:none;padding:0;margin:8px 0}
+.lista li{display:flex;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
+.lista li span{flex:1}
+.ck-itens{display:flex;flex-direction:column;gap:6px}
+.ck-item{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto auto;gap:8px;align-items:center}
+@media(max-width:800px){.cfg-split{grid-template-columns:1fr}.cfg-nav{flex-direction:row;flex-wrap:wrap}.param{grid-template-columns:1fr}}

@@ -1,0 +1,159 @@
+// Catálogo do produto: módulos, segmentos de cliente e parâmetros.
+// É a fonte única para o servidor (bloqueio de rotas de módulo desligado, validação de parâmetros) e para as telas
+// (menu, tela Configurações). Para cada cliente: escolhe-se o segmento, liga-se o que ele usa e ajustam-se as regras.
+
+/* ---------------- módulos ---------------- */
+export const MODULOS = [
+  { id: 'LOC', nome: 'Locação (núcleo)', desc: 'Contratos, entregas e devoluções, leituras, faturamento e integração com o SAP B1.', nucleo: true },
+  { id: 'MAQ', nome: 'Máquinas e equipamentos', desc: 'Ativos do tipo máquina, com horímetro (horas).', grupo: 'Tipo de ativo' },
+  { id: 'VEI', nome: 'Veículos', desc: 'Ativos do tipo veículo, com hodômetro (km), placa, chassi, Renavam e condutor.', grupo: 'Tipo de ativo' },
+  { id: 'MUL', nome: 'Multas de trânsito', desc: 'Identifica o contrato e o condutor pela placa e data, e repassa na fatura.', requer: ['VEI'] },
+  { id: 'DOC', nome: 'Documentação de veículos', desc: 'Licenciamento, IPVA, seguro e outras obrigações, com alertas e conta a pagar no SAP.', requer: ['VEI'] },
+  { id: 'LEI', nome: 'Leitura de campo pelo celular', desc: 'Funcionário lança horímetro/hodômetro com foto; o escritório confere.' },
+  { id: 'MO', nome: 'Mão de obra (operador)', desc: 'Operador no contrato, apontamento de horas e cobrança em documento de serviço.' },
+  { id: 'CART', nome: 'Carteira e reajustes', desc: 'Previsão de faturamento, saldo a faturar, índices e reajuste dos contratos.' },
+  { id: 'PV', nome: 'Pós-venda', desc: 'Chamados com prazo, ordens de serviço, agenda, preventivas e pesquisa de satisfação.' },
+  { id: 'PORT', nome: 'Portal do cliente', desc: 'Cliente abre chamado, aprova orçamento e vê equipamentos e financeiro; etiqueta QR.', requer: ['PV'] },
+  { id: 'MAN', nome: 'Manutenção da frota (oficina)', desc: 'OS interna, baixa de peças, serviços de terceiros, custos e disponibilidade.' },
+  { id: 'GEO', nome: 'Mapa da equipe', desc: 'Posição do técnico no início e fim da OS, rota do dia (LGPD).', requer: ['PV'] },
+  { id: 'API', nome: 'Integrações por API', desc: 'Chaves de acesso para Salesforce, telemetria, site e BI.' },
+];
+export const MODULO_IDS = MODULOS.map((m) => m.id);
+
+/* ---------------- segmentos ---------------- */
+export const SEGMENTOS = [
+  { id: 'MAQ', nome: 'Locadora de máquinas e equipamentos', desc: 'Linha amarela, geradores, plataformas, compactação. Cobrança por mês ou diária, franquia de horas.',
+    modulos: ['LOC', 'MAQ', 'LEI', 'MO', 'CART', 'PV', 'PORT', 'MAN', 'GEO'],
+    padroes: { FAT_CONFERENCIA: 'FRANQUIA' } },
+  { id: 'FROTA', nome: 'Locadora de frota para empresas', desc: 'Carros, picapes e caminhões em contrato mensal, franquia de km, condutor e multas.',
+    modulos: ['LOC', 'VEI', 'MUL', 'DOC', 'LEI', 'CART', 'PV', 'PORT', 'MAN'],
+    padroes: { FAT_CONFERENCIA: 'FRANQUIA' } },
+  { id: 'MISTA', nome: 'Locadora de máquinas e veículos', desc: 'Atende os dois públicos, no mesmo contrato ou em contratos separados.',
+    modulos: MODULO_IDS, padroes: {} },
+  { id: 'VAR', nome: 'Locadora de veículos (varejo)', desc: 'Balcão, reservas por categoria, caução no cartão. Em especificação.', emBreve: true, modulos: [], padroes: {} },
+];
+
+/** Módulos ativos a partir do parâmetro MODULOS (lista separada por ;). Vazio = todos (base antiga). */
+export function modulosAtivos(cfg = {}) {
+  const lista = String(cfg.MODULOS ?? '').split(';').map((s) => s.trim()).filter((s) => MODULO_IDS.includes(s));
+  const set = new Set(lista.length ? lista : MODULO_IDS);
+  set.add('LOC');
+  return set;
+}
+
+/** Confere dependências: devolve a lista corrigida e as mensagens do que não pôde ficar ligado. */
+export function validarModulos(ids) {
+  const set = new Set(['LOC', ...ids.filter((x) => MODULO_IDS.includes(x))]);
+  const avisos = [];
+  if (!set.has('MAQ') && !set.has('VEI')) avisos.push('Ligue ao menos um tipo de ativo (máquinas ou veículos).');
+  for (const m of MODULOS) {
+    if (set.has(m.id) && m.requer?.some((r) => !set.has(r))) {
+      avisos.push(`"${m.nome}" precisa de ${m.requer.map((r) => `"${MODULOS.find((x) => x.id === r).nome}"`).join(' e ')}.`);
+    }
+  }
+  return { modulos: MODULO_IDS.filter((x) => set.has(x)), avisos };
+}
+
+/* ---------------- rotas por módulo ---------------- */
+// Rota de módulo desligado responde 403. A lista é por prefixo do caminho (sem /api); qualquer um dos módulos libera.
+const ROTAS = [
+  [/^\/fines/, ['MUL']],
+  [/^\/vehicle-docs/, ['DOC']],
+  [/^\/readings\/(field|review|rented|mine)|^\/readings\/[^/]+\/review/, ['LEI']],
+  [/^\/timesheet|^\/operators/, ['MO']],
+  [/^\/billing\/forecast|^\/readjust/, ['CART']],
+  [/^\/tickets|^\/preventive|^\/surveys|^\/aftersales|^\/public\/survey|^\/public\/chamado/, ['PV']],
+  [/^\/orders|^\/technicians|^\/plans/, ['PV', 'MAN']],
+  [/^\/portal|^\/public\/portal|^\/public\/qr/, ['PORT']],
+  [/^\/maintenance/, ['MAN']],
+  [/^\/geo/, ['GEO']],
+  [/^\/integration\/api|^\/admin\/api-keys/, ['API']],
+];
+export function modulosDaRota(path) {
+  const p = path.replace(/^\/api/, '').split('?')[0];
+  return ROTAS.find(([re]) => re.test(p))?.[1] || null;
+}
+
+/* ---------------- parâmetros ---------------- */
+// tela: 'param' (Configurações › Parâmetros), 'lista' (Configurações › Listas) ou 'b1' (Integração SAP B1 › De-para).
+// tipo: texto, numero, moeda, sn, opcoes, sla (resposta/solução em horas), lista (valores separados por ;), coord.
+const P = (k, mod, grupo, rotulo, tipo, extra = {}) => ({ k, mod, grupo, rotulo, tipo, tela: 'param', ...extra });
+export const PARAMETROS = [
+  P('EMPRESA', 'LOC', 'Empresa', 'Nome da locadora nos impressos', 'texto', { max: 100, ajuda: 'Aparece no contrato, no termo de entrega e no relatório da OS.' }),
+  P('DIAS_ALERTA_FAT', 'LOC', 'Faturamento', 'Avisar parcela a vencer com quantos dias', 'numero', { min: 0, max: 31 }),
+  P('FAT_CONFERENCIA', 'LOC', 'Faturamento', 'Quais contratos passam por conferência antes de faturar', 'opcoes',
+    { opcoes: { FRANQUIA: 'Com franquia/excedente, consumo ou mão de obra', TODOS: 'Todos os contratos', NENHUM: 'Nenhum (libera direto)' },
+      ajuda: 'O contrato pode forçar "sempre conferir" ou "liberar direto".' }),
+  P('FAT_ALCADA_ABONO', 'LOC', 'Faturamento', 'Abono ou redução sem aprovação de gestor até', 'moeda', { min: 0 }),
+  P('LEIT_CONFERENCIA', 'LEI', 'Leitura de campo', 'Leitura lançada no celular', 'opcoes', { opcoes: { S: 'Escritório confere antes de valer', N: 'Vale direto' } }),
+  P('LEIT_FOTO_OBRIG', 'LEI', 'Leitura de campo', 'Foto do mostrador', 'opcoes', { opcoes: { S: 'Obrigatória', N: 'Opcional' } }),
+  P('VEI_ALERTA_DIAS', 'DOC', 'Documentação', 'Avisar obrigações de veículos com quantos dias', 'numero', { min: 1, max: 120 }),
+  P('SLA_URG', 'PV', 'Prazos de atendimento (SLA)', 'Urgente', 'sla'),
+  P('SLA_ALT', 'PV', 'Prazos de atendimento (SLA)', 'Alta', 'sla'),
+  P('SLA_MED', 'PV', 'Prazos de atendimento (SLA)', 'Média', 'sla'),
+  P('SLA_BAI', 'PV', 'Prazos de atendimento (SLA)', 'Baixa', 'sla'),
+  P('PREV_AUTO', 'PV', 'Preventivas', 'Preventiva vencida', 'opcoes', { opcoes: { N: 'Avisar no painel e na tela Preventivas', S: 'Abrir a OS automaticamente' } }),
+  P('PESQ_AUTO', 'PV', 'Satisfação', 'Pesquisa de satisfação', 'opcoes', { opcoes: { S: 'Enviar ao concluir a OS ou resolver o chamado', N: 'Não enviar' } }),
+  P('CHAMADO_PUBLICO', 'PV', 'Chamados', 'Chamado de quem não é cliente pelo site', 'opcoes', { opcoes: { S: 'Permitir (formulário #chamado)', N: 'Desligado' } }),
+  P('PORTAL_HORAS', 'PORT', 'Portal', 'Sessão do cliente válida por (horas)', 'numero', { min: 1, max: 72 }),
+  P('OFI_CUSTO_HORA', 'MAN', 'Oficina', 'Custo da hora do mecânico (indicadores)', 'moeda', { min: 0 }),
+  P('GEO_MODO', 'GEO', 'Localização (LGPD)', 'Quando registrar a posição do técnico', 'opcoes',
+    { opcoes: { NAO: 'Não registrar', OS: 'Só no início e no fim de cada OS', EXP: 'Também durante o expediente (em serviço)' } }),
+  P('GEO_RAIO_M', 'GEO', 'Localização (LGPD)', 'Distância máxima da obra no check-in (metros)', 'numero', { min: 50, max: 50000 }),
+  P('GEO_RETENCAO_DIAS', 'GEO', 'Localização (LGPD)', 'Guardar posições por (dias)', 'numero', { min: 1, max: 365 }),
+  P('GEO_BASE', 'GEO', 'Localização (LGPD)', 'Base / pátio (latitude,longitude)', 'coord'),
+  P('REAJ_AUTO', 'CART', 'Reajuste', 'Reajuste vencido', 'opcoes', { opcoes: { N: 'Avisar no painel de reajustes', S: 'Aplicar sozinho ao faturar' } }),
+  P('REAJ_AVISO_DIAS', 'CART', 'Reajuste', 'Avisar reajuste com quantos dias', 'numero', { min: 0, max: 120 }),
+  // listas de apoio
+  P('EQUIPES', 'LOC', 'Gestão do contrato', 'Equipes técnicas', 'lista', { tela: 'lista', ajuda: 'Responsáveis por contratos, chamados e OS; usadas nos filtros.' }),
+  P('REGIOES', 'LOC', 'Gestão do contrato', 'Regiões', 'lista', { tela: 'lista', ajuda: 'Regiões de atendimento; usadas nos filtros.' }),
+  P('INDICES', 'CART', 'Reajuste', 'Índices de reajuste', 'lista', { tela: 'lista', ajuda: 'Os valores mensais ficam em Carteira e reajustes › Índices.' }),
+];
+// Parâmetros técnicos de integração (tela Integração SAP B1 › De-para): registrados para validar e saber o módulo.
+for (const [k, mod] of [['ITEM_MULTA', 'MUL'], ['USAGE', 'LOC'], ['ITEM_SERVICO', 'PV'], ['ITEM_MO', 'MO'], ['MO_DOC_SEPARADO', 'MO'], ['VEI_FORNECEDOR', 'DOC'],
+  ['VEI_CONTA', 'DOC'], ['OFI_DEP_PECAS', 'MAN'], ['OFI_DIM', 'MAN'], ['B1_FILIAL', 'LOC'], ['B1_SERIE_LOC', 'LOC'], ['B1_SERIE_SRV', 'PV'], ['B1_SERIE_REM', 'LOC'],
+  ['B1_SERIE_RET', 'LOC'], ['B1_USAGE_SRV', 'PV'], ['B1_USAGE_REM', 'LOC'], ['B1_USAGE_RET', 'LOC'], ['B1_FORMA_PGTO', 'LOC'], ['B1_COND_PGTO', 'LOC'],
+  ['B1_VENDEDOR', 'LOC'], ['B1_REMESSA', 'LOC'], ['B1_DEP_PATIO', 'LOC'], ['B1_DEP_LOCACAO', 'LOC'], ['PV_SERVICECALL', 'PV'], ['PV_CALL_TIPO', 'PV'],
+  ['PV_CALL_ORIGEM', 'PV'], ['PV_CALL_PROBLEMA', 'PV'], ['PV_ATIVIDADE', 'PV'], ['PV_ATV_TIPO', 'PV']]) {
+  PARAMETROS.push({ k, mod, grupo: 'SAP B1', rotulo: k, tipo: 'b1', tela: 'b1' });
+}
+// Antigos (checklists em texto): continuam aceitos só como reserva quando não há checklist cadastrado.
+export const PARAM_LEGADOS = ['CHK_EQP', 'CHK_VEI', 'CHK_OS_COR', 'CHK_OS_INS', 'CHK_OS_VIS', 'CHK_OS_INT', 'CHK_OS_REP'];
+export const PARAM_SISTEMA = ['SEGMENTO', 'MODULOS', 'APRESENTACAO', 'SCHEMA_VERSION'];
+
+/** Valida e normaliza um valor de parâmetro pelo tipo. Lança Error com a mensagem para o usuário. */
+export function normalizarParametro(def, valor) {
+  const v = String(valor ?? '').trim();
+  const nome = `"${def.rotulo}"`;
+  switch (def.tipo) {
+    case 'numero':
+    case 'moeda': {
+      if (v === '') throw new Error(`${nome}: informe um valor.`);
+      const n = Number(v.replace(/\./g, '').replace(',', '.'));
+      const num = /,/.test(v) ? n : Number(v);
+      if (!Number.isFinite(num)) throw new Error(`${nome}: valor inválido.`);
+      if (def.min != null && num < def.min) throw new Error(`${nome}: mínimo ${def.min}.`);
+      if (def.max != null && num > def.max) throw new Error(`${nome}: máximo ${def.max}.`);
+      return String(num);
+    }
+    case 'opcoes':
+      if (!(v in def.opcoes)) throw new Error(`${nome}: opção inválida.`);
+      return v;
+    case 'sla': {
+      const m = /^(\d+(?:[.,]\d+)?)\s*\/\s*(\d+(?:[.,]\d+)?)$/.exec(v);
+      if (!m) throw new Error(`${nome}: informe resposta/solução em horas (ex.: 2/24).`);
+      const [r, s] = [Number(m[1].replace(',', '.')), Number(m[2].replace(',', '.'))];
+      if (!(r > 0) || !(s >= r)) throw new Error(`${nome}: a solução precisa ser maior ou igual à primeira resposta.`);
+      return `${r}/${s}`;
+    }
+    case 'lista':
+      return v.split(';').map((s) => s.trim().slice(0, 30)).filter((s, i, a) => s && a.indexOf(s) === i).join(';');
+    case 'coord':
+      if (v && !/^-?\d{1,2}(\.\d+)?,\s*-?\d{1,3}(\.\d+)?$/.test(v)) throw new Error(`${nome}: use latitude,longitude (ex.: -19.91,-44.08).`);
+      return v.replace(/\s/g, '');
+    case 'texto':
+      return v.slice(0, def.max || 254);
+    default:
+      return v.slice(0, 254);
+  }
+}

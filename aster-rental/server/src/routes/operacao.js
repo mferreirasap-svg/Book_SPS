@@ -53,7 +53,10 @@ export default async function operacaoRoutes(app, { deps }) {
     return m;
   });
 
-  app.get('/checklist/:tipo', async (req) => ({ itens: await movements.checklistItems(req.params.tipo === 'VEI' ? 'VEI' : 'EQP') }));
+  app.get('/checklist/:tipo', async (req) => {
+    const r = await deps.config.checklistPara({ uso: 'MOV', tipoAtivo: req.params.tipo === 'VEI' ? 'VEI' : 'EQP', familia: String(req.query.familia || '') });
+    return { itens: r.itens.map((i) => i.t), fotos: r.itens.filter((i) => i.foto === 'S').map((i) => i.t), checklist: r.nome };
+  });
 
   app.post('/movements', { preHandler: can('mov.registrar') }, async (req, reply) => {
     const idem = String(req.headers['idempotency-key'] || '').slice(0, 100);

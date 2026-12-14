@@ -104,7 +104,19 @@ const CAMPOS = [
 
 async function depara(box) {
   const kinds = [...new Set(CAMPOS.map((x) => x.lista).filter(Boolean))];
-  const [p, L] = await Promise.all([get('/admin/settings'), get(`/b1/lists?k=${kinds.join(',')}`)]);
+  const [p, L, cat] = await Promise.all([get('/admin/settings'), get(`/b1/lists?k=${kinds.join(',')}`), get('/config').catch(() => null)]);
+  // Campos de módulos desligados para esta empresa não aparecem (seções inteiras somem se ficarem vazias).
+  const ligado = (x) => !cat || !cat.moduloB1[x.k] || cat.modulos.includes(cat.moduloB1[x.k]);
+  const visiveis = [];
+  let secao = null;
+  for (const x of CAMPOS) {
+    if (x.sec) secao = x;
+    else if (ligado(x)) {
+      if (secao) visiveis.push(secao);
+      secao = null;
+      visiveis.push(x);
+    }
+  }
   const campo = (x) => {
     const v = p[x.k] ?? '';
     if (x.opcoes) return `<select data-p="${x.k}">${Object.entries(x.opcoes).map(([k, t]) => `<option value="${esc(k)}" ${String(v) === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
@@ -118,7 +130,7 @@ async function depara(box) {
     return `<input data-p="${x.k}" ${x.tipo === 'number' ? 'type="number"' : ''} ${x.tipo === 'item' ? 'list="dlItensB1"' : ''} value="${esc(v)}" placeholder="${x.tipo === 'number' ? 'padrão do B1' : ''}">${aviso}`;
   };
   let html = '';
-  for (const x of CAMPOS) {
+  for (const x of visiveis) {
     if (x.sec) html += `${html ? '</div>' : ''}<h3>${esc(x.sec)}</h3><p class="sub">${esc(x.txt)}</p><div class="grid">`;
     else html += `<div><label>${esc(x.l)}</label>${campo(x)}</div>`;
   }

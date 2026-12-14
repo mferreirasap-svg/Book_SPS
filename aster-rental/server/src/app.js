@@ -26,6 +26,7 @@ import integracaoRoutes from './routes/integracao.js';
 import portalRoutes from './routes/portal.js';
 import campoRoutes from './routes/campo.js';
 import gestaoRoutes from './routes/gestao.js';
+import configRoutes from './routes/config.js';
 import { createPosicoes } from './lib/posicoes.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -57,6 +58,10 @@ export async function buildApp(cfg, { b1Client, db: dbOverride } = {}) {
   const montarDemo = !b1Client && cfg.b1.mode !== 'servicelayer' && cfg.b1.dados !== 'basico' ? () => montarApresentacao(sl, { posicoes }) : null;
   if (montarDemo) await garantirApresentacao(sl, { posicoes }); // base nova ou de versão anterior: monta os dados de apresentação
   const deps = { cfg, db, auth, audit, jobs, sl, idem, montarDemo, ...services };
+  // Módulo desligado para o cliente: as rotas dele respondem 403 (o menu também esconde).
+  app.addHook('preHandler', async (req) => {
+    if (req.url.startsWith('/api/')) await services.config.exigirModulo(req.url);
+  });
   app.decorate('deps', deps);
 
   await app.register(cookie);
@@ -132,6 +137,7 @@ export async function buildApp(cfg, { b1Client, db: dbOverride } = {}) {
   await app.register(portalRoutes, { prefix: '/api', deps });
   await app.register(campoRoutes, { prefix: '/api', deps });
   await app.register(gestaoRoutes, { prefix: '/api', deps });
+  await app.register(configRoutes, { prefix: '/api', deps });
 
   app.get('/api/health', async () => ({ ok: true, b1Mode: cfg.b1.mode, version: process.env.npm_package_version || '0.1.0' }));
 

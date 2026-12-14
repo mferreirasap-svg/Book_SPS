@@ -33,7 +33,9 @@ export async function render(root, params, c) {
     if (F.tipo === 'ENT') ativo = F.ativo ? await get(`/assets/${encodeURIComponent(F.ativo)}`).catch(() => null) : null;
   }
   const pedeChecklist = ['ENT', 'DEV', 'SUB'].includes(F.tipo);
-  const itens = ativo && pedeChecklist ? (await get(`/checklist/${ativo.U_Tipo}`)).itens : [];
+  const ck = ativo && pedeChecklist ? await get(`/checklist/${ativo.U_Tipo}${qs({ familia: ativo.U_Familia || '' })}`) : { itens: [], fotos: [] };
+  const itens = ck.itens;
+  const pedeFoto = new Set(ck.fotos || []);
   const hist = await get('/movements?size=15');
 
   root.innerHTML = `<div class="card"><h2>Registrar movimentação</h2><div class="grid">
@@ -51,7 +53,7 @@ export async function render(root, params, c) {
     ${F.tipo === 'SUB' ? `<div class="span2"><label>Equipamento substituto</label><select data-m="ativoNovo"><option value="">Selecione…</option>${opcoes.map((a) => `<option value="${esc(a.Code)}" ${a.Code === F.ativoNovo ? 'selected' : ''}>${esc(a.Code)} — ${esc(a.Name)}</option>`).join('')}</select></div>
       <div><label>Leitura do substituto</label><input type="number" min="0" step="0.1" data-m="leituraNovo" value="${esc(F.leituraNovo)}"></div>` : ''}
   </div>
-  ${pedeChecklist ? `<h3>Checklist</h3><table class="chk"><tbody>${itens.map((it, i) => `<tr><td>${esc(it)}</td><td style="white-space:nowrap">
+  ${pedeChecklist ? `<h3>Checklist <span class="sub">${esc(ck.checklist || '')}</span></h3><table class="chk"><tbody>${itens.map((it, i) => `<tr><td>${esc(it)}${pedeFoto.has(it) ? ' <span class="chip" title="Fotografe este item">foto</span>' : ''}</td><td style="white-space:nowrap">
     ${['OK', 'NOK', 'NA'].map((o) => `<label><input type="radio" name="chk${i}" data-chk="${esc(it)}" value="${o}" ${F.checklist[it]?.r === o ? 'checked' : ''}> ${{ OK: 'OK', NOK: 'Não OK', NA: 'N/A' }[o]}</label>`).join('')}</td>
     <td><input data-chko="${esc(it)}" value="${esc(F.checklist[it]?.o || '')}" placeholder="observação"></td></tr>`).join('')}</tbody></table>` : ''}
   <div class="grid" style="margin-top:10px">

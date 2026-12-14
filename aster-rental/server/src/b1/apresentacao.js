@@ -10,7 +10,7 @@ import { montarV6, montarV7 } from './apresentacao-v6.js';
 const req = { user: { login: 'implantacao', name: 'Implantação', perms: Object.keys(PERMISSIONS), branches: [] }, id: 'apresentacao', ip: '' };
 
 // Aumente a cada mudança nos dados de apresentação: a base guardada de uma versão anterior é recriada ao abrir.
-export const VERSAO_APRESENTACAO = '5';
+export const VERSAO_APRESENTACAO = '6';
 
 /** Base guardada é de outra versão (ou não é de apresentação)? Então volta à semente e monta de novo. */
 export async function garantirApresentacao(sl, opts = {}) {
@@ -80,8 +80,13 @@ export async function montarApresentacao(sl, { posicoes } = {}) {
 
   /* ---------- contratos, entregas, leituras e faturamento ---------- */
   const chk = {};
-  for (const t of ['EQP', 'VEI']) chk[t] = Object.fromEntries((await S.movements.checklistItems(t)).map((i) => [i, { r: 'OK' }]));
-  const tipoDe = (code) => (code.startsWith('VEI') ? 'VEI' : 'EQP');
+  // Checklist do ativo: o cadastrado para a família, senão o do tipo (Configurações › Checklists).
+  const chkDe = async (code) => {
+    const a = await repos.assets.get(code);
+    const k = `${a.U_Tipo}|${a.U_Familia}`;
+    chk[k] ||= Object.fromEntries((await S.movements.checklistItems(a.U_Tipo, a.U_Familia)).map((i) => [i, { r: 'OK' }]));
+    return chk[k];
+  };
 
   async function contrato(input, ativar = true) {
     let c = await S.contracts.create(req, input);
@@ -90,7 +95,7 @@ export async function montarApresentacao(sl, { posicoes } = {}) {
   }
   async function mov(tipo, c, linha, data, leitura, extra = {}) {
     const l = (await repos.contracts.get(c.DocEntry))[LN].find((x) => x.LineId === linha);
-    const r = await S.movements.register(req, { tipo, contrato: c.DocEntry, linha, data, leitura, checklist: chk[tipoDe(l.U_Ativo)], responsavel: extra.responsavel || 'Encarregado da obra',
+    const r = await S.movements.register(req, { tipo, contrato: c.DocEntry, linha, data, leitura, checklist: await chkDe(l.U_Ativo), responsavel: extra.responsavel || 'Encarregado da obra',
       documento: '', avarias: extra.avarias || '', destino: 'DIS' });
     await S.integ.movimento(req, r.DocEntry);
     return r;

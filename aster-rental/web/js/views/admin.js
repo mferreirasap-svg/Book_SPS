@@ -4,8 +4,9 @@ import { get, post, put, qs } from '../api.js';
 import { filtro, S } from '../state.js';
 
 export async function render(root, _p, c) {
-  const abas = [['usuarios', 'Usuários', 'admin.usuarios'], ['parametros', 'Parâmetros', 'admin.parametros'], ['b1', 'SAP B1', 'admin.instalar'], ['api', 'Chaves de API', 'admin.api'], ['auditoria', 'Auditoria', 'auditoria.ver']]
-    .filter(([, , p]) => c.can(p));
+  // Parâmetros, módulos, listas e checklists ficam em Configuração › Configurações.
+  const abas = [['usuarios', 'Usuários', 'admin.usuarios'], ['b1', 'Estruturas no SAP B1', 'admin.instalar'], ['api', 'Chaves de API', 'admin.api', 'API'], ['auditoria', 'Auditoria', 'auditoria.ver']]
+    .filter(([, , p, m]) => c.can(p) && c.temMod(m));
   const f = filtro('admin', { aba: abas[0]?.[0] });
   if (!abas.some(([k]) => k === f.aba)) f.aba = abas[0][0];
   root.innerHTML = `<div class="card"><div class="tabs-in">${abas.map(([k, t]) => `<button type="button" data-aba="${k}" class="${f.aba === k ? 'on' : ''}">${t}</button>`).join('')}</div><div id="aba"></div></div>`;
@@ -17,7 +18,7 @@ export async function render(root, _p, c) {
     }
   };
   const box = $('#aba', root);
-  await { usuarios, parametros, b1, api, auditoria }[f.aba](box);
+  await { usuarios, b1, api, auditoria }[f.aba](box);
 }
 
 async function usuarios(box) {
@@ -69,70 +70,6 @@ function formUsuario(u, perf, reload) {
     } catch (e) {
       msg('#uMsg', 'err', e.message);
     }
-  };
-}
-
-async function parametros(box) {
-  const p = await get('/admin/settings');
-  box.innerHTML = `<div class="grid">
-    <div class="span2"><label>Nome da locadora (impressos)</label><input data-p="EMPRESA" value="${esc(p.EMPRESA)}"></div>
-    <div><label>Item para repasse de multa (SAP B1)</label><input data-p="ITEM_MULTA" value="${esc(p.ITEM_MULTA)}"></div>
-    <div><label>Utilização fiscal nas linhas (opcional)</label><input data-p="USAGE" type="number" value="${esc(p.USAGE)}" placeholder="padrão do item"></div>
-    <div><label>Avisar parcela a vencer com quantos dias</label><input data-p="DIAS_ALERTA_FAT" type="number" min="0" value="${esc(p.DIAS_ALERTA_FAT)}"></div>
-    <div class="span2"><label>Checklist de máquinas e equipamentos (um item por linha)</label><textarea data-p="CHK_EQP" rows="7">${esc(p.CHK_EQP)}</textarea></div>
-    <div class="span2"><label>Checklist de veículos (um item por linha)</label><textarea data-p="CHK_VEI" rows="7">${esc(p.CHK_VEI)}</textarea></div>
-  </div>
-  <h3>Pós-venda</h3>
-  <p class="sub">SLA em horas corridas no formato "primeira resposta / solução". Ex.: 2/24 = responder em 2 h e resolver em 24 h.</p>
-  <div class="grid">
-    <div><label>SLA urgente</label><input data-p="SLA_URG" value="${esc(p.SLA_URG)}"></div><div><label>SLA alta</label><input data-p="SLA_ALT" value="${esc(p.SLA_ALT)}"></div>
-    <div><label>SLA média</label><input data-p="SLA_MED" value="${esc(p.SLA_MED)}"></div><div><label>SLA baixa</label><input data-p="SLA_BAI" value="${esc(p.SLA_BAI)}"></div>
-    <div><label>Item de serviço padrão (SAP B1)</label><input data-p="ITEM_SERVICO" value="${esc(p.ITEM_SERVICO)}"></div>
-    <div><label>Preventiva vencida</label><select data-p="PREV_AUTO"><option value="N">Avisar no painel e na tela Preventivas</option><option value="S" ${p.PREV_AUTO === 'S' ? 'selected' : ''}>Abrir a OS automaticamente</option></select></div>
-    <div><label>Portal do cliente: sessão válida por (horas)</label><input data-p="PORTAL_HORAS" type="number" min="1" max="72" value="${esc(p.PORTAL_HORAS)}"></div>
-    <div><label>Pesquisa de satisfação automática</label><select data-p="PESQ_AUTO"><option value="S">Enviar ao concluir a OS</option><option value="N" ${p.PESQ_AUTO === 'N' ? 'selected' : ''}>Não enviar</option></select></div>
-    <div class="span2"><label>Checklist de OS corretiva (um item por linha)</label><textarea data-p="CHK_OS_COR" rows="5">${esc(p.CHK_OS_COR)}</textarea></div>
-    <div class="span2"><label>Checklist de entrega técnica</label><textarea data-p="CHK_OS_INS" rows="4">${esc(p.CHK_OS_INS)}</textarea></div>
-    <div class="span2"><label>Checklist de vistoria</label><textarea data-p="CHK_OS_VIS" rows="4">${esc(p.CHK_OS_VIS)}</textarea></div>
-    <div class="span2"><label>Checklist de reparo de avaria</label><textarea data-p="CHK_OS_REP" rows="4">${esc(p.CHK_OS_REP)}</textarea></div>
-    <div class="span2"><label>Checklist de manutenção interna (oficina)</label><textarea data-p="CHK_OS_INT" rows="4">${esc(p.CHK_OS_INT)}</textarea></div>
-  </div>
-  <h3>Campo e faturamento</h3>
-  <div class="grid">
-    <div><label>Leitura lançada no campo (celular)</label><select data-p="LEIT_CONFERENCIA">${Object.entries({ S: 'Escritório confere antes de valer', N: 'Vale direto' }).map(([k, t]) => `<option value="${k}" ${String(p.LEIT_CONFERENCIA) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-    <div><label>Foto do mostrador na leitura de campo</label><select data-p="LEIT_FOTO_OBRIG">${Object.entries({ S: 'Obrigatória', N: 'Opcional' }).map(([k, t]) => `<option value="${k}" ${String(p.LEIT_FOTO_OBRIG) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-    <div><label>Conferência antes de faturar (regra geral)</label><select data-p="FAT_CONFERENCIA">${Object.entries({ FRANQUIA: 'Contratos com franquia/excedente ou mão de obra', TODOS: 'Todos os contratos', NENHUM: 'Nenhum (libera direto)' }).map(([k, t]) => `<option value="${k}" ${String(p.FAT_CONFERENCIA) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-    <div><label>Alçada para abono/redução sem gestor (R$)</label><input data-p="FAT_ALCADA_ABONO" type="number" min="0" step="0.01" value="${esc(p.FAT_ALCADA_ABONO)}"></div>
-    <div><label>Avisar documentos de veículos com quantos dias</label><input data-p="VEI_ALERTA_DIAS" type="number" min="1" value="${esc(p.VEI_ALERTA_DIAS)}"></div>
-    <div><label>Custo da hora do mecânico (R$, indicadores)</label><input data-p="OFI_CUSTO_HORA" type="number" min="0" step="0.01" value="${esc(p.OFI_CUSTO_HORA)}"></div>
-  </div>
-  <h3>Gestão do contrato e reajuste</h3>
-  <p class="sub">Listas separadas por ponto e vírgula. Equipes e regiões servem de filtro em contratos, chamados e OS.</p>
-  <div class="grid">
-    <div class="span2"><label>Equipes técnicas</label><input data-p="EQUIPES" value="${esc(p.EQUIPES)}"></div>
-    <div class="span2"><label>Regiões</label><input data-p="REGIOES" value="${esc(p.REGIOES)}"></div>
-    <div class="span2"><label>Índices de reajuste</label><input data-p="INDICES" value="${esc(p.INDICES)}"></div>
-    <div><label>Reajuste vencido</label><select data-p="REAJ_AUTO">${Object.entries({ N: 'Avisar no painel de reajustes', S: 'Aplicar sozinho ao faturar' }).map(([k, t]) => `<option value="${k}" ${String(p.REAJ_AUTO) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-    <div><label>Avisar reajuste com quantos dias</label><input data-p="REAJ_AVISO_DIAS" type="number" min="0" value="${esc(p.REAJ_AVISO_DIAS)}"></div>
-    <div><label>Chamado de quem não é cliente pelo site (#chamado)</label><select data-p="CHAMADO_PUBLICO">${Object.entries({ S: 'Permitir', N: 'Desligado' }).map(([k, t]) => `<option value="${k}" ${String(p.CHAMADO_PUBLICO) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-  </div>
-  <h3>Localização dos técnicos (LGPD)</h3>
-  <p class="sub">O celular da empresa envia a posição conforme a política abaixo. O técnico aceita o termo na primeira OS. As posições ficam no banco do Áster (não no SAP) e são apagadas após o prazo.</p>
-  <div class="grid">
-    <div><label>Política</label><select data-p="GEO_MODO">${Object.entries({ NAO: 'Não registrar', OS: 'Só no início e no fim de cada OS', EXP: 'Também durante o expediente (em serviço)' }).map(([k, t]) => `<option value="${k}" ${String(p.GEO_MODO) === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-    <div><label>Distância máxima da obra no check-in (m)</label><input data-p="GEO_RAIO_M" type="number" min="50" value="${esc(p.GEO_RAIO_M)}"></div>
-    <div><label>Guardar posições por (dias)</label><input data-p="GEO_RETENCAO_DIAS" type="number" min="1" max="365" value="${esc(p.GEO_RETENCAO_DIAS)}"></div>
-    <div><label>Base / pátio (latitude,longitude)</label><input data-p="GEO_BASE" value="${esc(p.GEO_BASE)}" placeholder="-19.9165,-44.0806"></div>
-  </div><div class="row" style="margin-top:12px"><span class="spacer"></span><button type="button" class="primary" data-a="salvar">Salvar parâmetros</button></div>`;
-  box.onclick = async (ev) => {
-    if (!ev.target.closest('[data-a=salvar]')) return;
-    const body = {};
-    $$('[data-p]', box).forEach((e) => (body[e.dataset.p] = e.value));
-    await acao(async () => {
-      await put('/admin/settings', body);
-      S.cfg = await get('/settings/public');
-      toast('Parâmetros salvos.');
-    });
   };
 }
 

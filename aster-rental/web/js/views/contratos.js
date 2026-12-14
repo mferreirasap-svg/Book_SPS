@@ -177,7 +177,7 @@ function draw(root) {
   }).join('') || '<tr><td colspan="13" class="empty">Nenhum item. Use "+ Item".</td></tr>'}</tbody></table><datalist id="dlItens"></datalist></div>
   ${ed ? '<div class="row" style="margin-top:6px"><button type="button" class="mini" data-a="addl">+ Item</button></div>' : ''}
 
-  <h3>Mão de obra (operador) <span class="sub">(cobrada em documento de serviço separado, pelas horas aprovadas no apontamento)</span></h3>
+  ${ctx.temMod('MO') ? `  <h3>Mão de obra (operador) <span class="sub">(cobrada em documento de serviço separado, pelas horas aprovadas no apontamento)</span></h3>
   <div class="tbl"><table><thead><tr><th>Operador</th><th>Máquina</th><th>Cobrança</th><th class="num">Valor</th><th class="num">Jornada (h/dia)</th><th class="num">R$ hora extra</th><th>Item serviço</th><th></th></tr></thead><tbody>
   ${E[LN].map((l, i) => {
     if (l.U_TipoLinha !== 'MO') return '';
@@ -191,7 +191,7 @@ function draw(root) {
       <td><input class="w110" list="dlItens" data-l="${i}" data-k="U_ItemCode" value="${esc(l.U_ItemCode || '')}" placeholder="padrão" ${ro}></td>
       <td>${ed ? `<button type="button" class="mini danger" data-rml="${i}">Remover</button>` : ''}</td></tr>`;
   }).join('') || '<tr><td colspan="8" class="empty">Sem operador. Use "+ Operador" quando a locação incluir mão de obra.</td></tr>'}</tbody></table></div>
-  ${ed ? '<div class="row" style="margin-top:6px"><button type="button" class="mini" data-a="addmo">+ Operador</button></div>' : ''}
+  ${ed ? '<div class="row" style="margin-top:6px"><button type="button" class="mini" data-a="addmo">+ Operador</button></div>' : ''}` : ''}
   ${aux.hist ? historico() : ''}</div>`;
   bind(root);
 }

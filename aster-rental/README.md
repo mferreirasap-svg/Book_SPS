@@ -209,6 +209,22 @@ Análise ponto a ponto: `docs/proximas-etapas/02-pontos-rescisao-loc1.md`.
 - **API com chave** (Administração › Chaves de API): `Authorization: Bearer ak_…`. Salesforce cria contrato por `U_ExtId`
   (`POST /api/integration/api/contracts`), telemetria envia horímetro (`POST /api/integration/api/readings`), site/sistemas abrem chamados.
 
+## Produto configurável por cliente (versão 8)
+
+Menu **Configuração › Configurações** (permissão `admin.parametros`). Fonte única: `server/src/config/catalogo.js`.
+
+- **Segmento e módulos:** o segmento (máquinas, frota para empresas, misto; varejo em breve) sugere os módulos. Cada módulo
+  (máquinas, veículos, multas, documentação, leitura de campo, mão de obra, carteira, pós-venda, portal, oficina, mapa, API) pode ser ligado ou desligado,
+  respeitando dependências. Módulo desligado some do menu e das telas, e as rotas dele respondem 403 no servidor.
+- **Parâmetros:** organizados por módulo e grupo, com tipo (opções, número, valor, prazo de SLA, coordenada), padrão do produto,
+  marca de "alterado" e "voltar ao padrão". O servidor valida pelo catálogo e recusa o lote inteiro se algum valor for inválido.
+- **Listas:** equipes, regiões e índices com editor próprio (incluir, ordenar, remover).
+- **Checklists:** cadastro próprio (`@SPS_LCHK`), por uso (movimentação ou tipo de OS), tipo de ativo e família, com itens que pedem foto.
+  Vale o mais específico: família > tipo de ativo > geral.
+- O de-para técnico com o SAP B1 continua em Integração SAP B1 › De-para e mostra só os campos dos módulos ligados.
+
+Para incluir um parâmetro novo: declarar em `CFG_DEFAULTS` (schema) e no catálogo (`PARAMETROS`, com módulo, grupo, rótulo e tipo). A tela se monta sozinha.
+
 ## Integração com o SAP B1 (telas nativas)
 
 Mapa completo, pré-requisitos e roteiro de homologação em `docs/integracao-b1/01-mapa-nativo.md`.

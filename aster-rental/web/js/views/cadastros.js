@@ -1,7 +1,7 @@
 // Famílias de equipamento e regras de cobrança.
-import { $, $$, esc, DOM, badge, options, toast, modal, closeModal, msg } from '../util.js';
+import { $, $$, esc, DOM, badge, options, toast, modal, closeModal, msg, tiposAtivoLigados } from '../util.js';
 import { get, post, put } from '../api.js';
-import { filtro } from '../state.js';
+import { filtro, S } from '../state.js';
 
 export async function render(root, _p, c) {
   const f = filtro('cadastros', { aba: 'regras' });
@@ -40,7 +40,7 @@ function formFamilia(x, reload) {
   x ||= { U_Tipo: 'EQP' };
   const m = modal(`<h2>${novo ? 'Nova família' : `Família ${esc(x.Code)}`}</h2><div class="grid">
     <div><label>Código</label><input id="fCode" value="${esc(x.Code || '')}" ${novo ? '' : 'readonly'} maxlength="30"></div>
-    <div><label>Tipo</label><select id="fTipo">${options(DOM.tipoAtivo, x.U_Tipo)}</select></div>
+    <div><label>Tipo</label><select id="fTipo">${options(x.Code ? DOM.tipoAtivo : tiposAtivoLigados(S.cfg.MODULOS), x.U_Tipo)}</select></div>
     <div class="span2"><label>Nome</label><input id="fName" value="${esc(x.Name || '')}" maxlength="100"></div>
     <div class="span2"><label>Características</label><input id="fCar" value="${esc(x.U_Caract || '')}" placeholder="ex.: linha amarela, diesel, 4x4" maxlength="254"></div></div>
     <div id="fMsg"></div><div class="dlg-actions"><button type="button" data-x="0">Cancelar</button><button type="button" class="primary" data-x="1">Salvar</button></div>`);

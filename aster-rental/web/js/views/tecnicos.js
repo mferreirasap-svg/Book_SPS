@@ -6,11 +6,11 @@ import { filtro, S } from '../state.js';
 export async function render(root, _p, c) {
   const f = filtro('tecnicos', { aba: 'tec' });
   const ed = c.can('planos.editar');
-  const [tecs, planos, fams, ops] = await Promise.all([get('/technicians'), get('/plans'), get('/families'), get('/operators')]);
+  const [tecs, planos, fams, ops] = await Promise.all([get('/technicians').catch(() => []), get('/plans').catch(() => []), get('/families'), get('/operators').catch(() => [])]);
   const famNome = Object.fromEntries(fams.map((x) => [x.Code, x]));
-  root.innerHTML = `<div class="card"><div class="tabs-in"><button type="button" data-aba="tec" class="${f.aba === 'tec' ? 'on' : ''}">Técnicos</button>
-    <button type="button" data-aba="pln" class="${f.aba === 'pln' ? 'on' : ''}">Planos preventivos</button>
-    <button type="button" data-aba="ope" class="${f.aba === 'ope' ? 'on' : ''}">Operadores (mão de obra)</button></div>
+  const abas = [['tec', 'Técnicos', ['PV', 'MAN']], ['pln', 'Planos preventivos', ['PV', 'MAN']], ['ope', 'Operadores (mão de obra)', 'MO']].filter(([, , m]) => c.temMod(m));
+  if (!abas.some(([k]) => k === f.aba)) f.aba = abas[0]?.[0];
+  root.innerHTML = `<div class="card"><div class="tabs-in">${abas.map(([k, t]) => `<button type="button" data-aba="${k}" class="${f.aba === k ? 'on' : ''}">${t}</button>`).join('')}</div>
   ${f.aba === 'ope' ? `<div class="row" style="margin-bottom:10px"><p class="sub" style="margin:0">Operadores que a locadora envia junto com a máquina. A CNH e a habilitação vencidas aparecem em vermelho.</p><span class="spacer"></span>
       ${ed ? '<button type="button" class="primary" data-novo="ope">+ Novo operador</button>' : ''}</div>
     <div class="tbl"><table><thead><tr><th>Código</th><th>Nome</th><th>Telefone</th><th>CNH</th><th>Validade CNH</th><th>Habilitação (NR-11/NR-12)</th><th>Validade</th><th>Situação</th><th></th></tr></thead><tbody>

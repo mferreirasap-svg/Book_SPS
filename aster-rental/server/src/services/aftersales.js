@@ -36,7 +36,7 @@ export function distanciaM(lat1, lon1, lat2, lon2) {
 }
 const coordOk = (lat, lon) => Number.isFinite(Number(lat)) && Number.isFinite(Number(lon)) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(Number(lat) === 0 && Number(lon) === 0);
 
-export function createAfterSalesService({ repos, audit, integ, posicoes }) {
+export function createAfterSalesService({ repos, audit, integ, posicoes, config }) {
   // Espelho nos objetos nativos do B1 (chamada de serviço e atividade). Falhas ficam no log de integração para reprocessar.
   const espelhar = {
     chamado: (req, id) => (integ && id ? integ.chamado(req, id) : null),
@@ -242,8 +242,10 @@ export function createAfterSalesService({ repos, audit, integ, posicoes }) {
       const p = await repos.plans.get(os.U_Plano);
       if (p) return String(p.U_Checklist || '').split('\n').map((s) => s.trim()).filter(Boolean);
     }
-    const k = `CHK_OS_${os.U_Tipo === 'PRE' ? 'COR' : os.U_Tipo}`;
-    return String((c0 || (await cfg()))[k] || '').split('\n').map((s) => s.trim()).filter(Boolean);
+    const at = os.U_Ativo ? await repos.assets.get(os.U_Ativo) : null;
+    const tipoOS = os.U_Tipo === 'PRE' ? 'COR' : os.U_Tipo;
+    if (config) return (await config.checklistPara({ uso: 'OS', tipoOS, tipoAtivo: at?.U_Tipo || '', familia: at?.U_Familia || '' })).itens.map((i) => i.t);
+    return String((c0 || (await cfg()))[`CHK_OS_${tipoOS}`] || '').split('\n').map((s) => s.trim()).filter(Boolean);
   }
 
   const totalCobravel = (itens) => round2((itens || []).filter((i) => i.U_Cobrar === 'S').reduce((s, i) => s + (Number(i.U_Qtd) || 0) * (Number(i.U_Preco) || 0), 0));

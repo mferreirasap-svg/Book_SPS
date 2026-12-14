@@ -55,17 +55,10 @@ export default async function adminRoutes(app, { deps }) {
 
   app.get('/admin/settings', { preHandler: can('admin.parametros') }, async () => ({ ...CFG_DEFAULTS, ...(await repos.settings.all()) }));
 
+  // Parâmetros validados pelo catálogo (tipo, faixa, opções). Segmento e módulos têm rota própria (Configurações › Módulos).
   app.put('/admin/settings', { preHandler: can('admin.parametros') }, async (req) => {
-    const allowed = Object.keys(CFG_DEFAULTS).filter((k) => k !== 'SCHEMA_VERSION');
-    const before = await repos.settings.all();
-    for (const [k, v] of Object.entries(req.body || {})) {
-      if (!allowed.includes(k)) continue;
-      const val = String(v ?? '').slice(0, 4000);
-      if (before[k] !== val) await repos.settings.set(k, val);
-    }
-    const after = await repos.settings.all();
-    audit.record(req, { action: 'alterar', entity: 'parametros', before, after });
-    return after;
+    await deps.config.salvarParametros(req, req.body || {});
+    return { ...CFG_DEFAULTS, ...(await repos.settings.all()) };
   });
 
   app.post('/admin/install', { preHandler: can('admin.instalar') }, async (req) => {

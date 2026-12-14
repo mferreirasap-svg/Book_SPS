@@ -1,7 +1,7 @@
 // Estruturas do Áster Rental no SAP B1: tabelas (UDT), campos (UDF) e objetos (UDO).
 // O instalador cria tudo pela Service Layer. Ao mudar algo aqui, incremente SCHEMA_VERSION.
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export const SET = {
   ATV: 'SPSLATV',
@@ -29,6 +29,7 @@ export const SET = {
   IND: 'U_SPS_LIND',
   REJ: 'U_SPS_LREJ',
   PEN: 'U_SPS_LPEN',
+  CHK: 'U_SPS_LCHK',
 };
 export const LN = 'SPS_LCT1Collection'; // itens do contrato
 export const GR = 'SPS_LCT2Collection'; // grupos de cobrança agrupada
@@ -330,6 +331,12 @@ const v7 = {
 for (const [TableName, TableDescription] of v7.tables) SCHEMA.tables.push({ TableName, TableDescription, TableType: 'bott_NoObject' });
 for (const [t, fs] of Object.entries(v7.fields)) (SCHEMA.fields[t] ||= []).push(...fs);
 
+/* ---- Versão 8: produto configurável por cliente (segmento, módulos) e checklists como cadastro ---- */
+SCHEMA.tables.push({ TableName: 'SPS_LCHK', TableDescription: 'Áster - Checklists', TableType: 'bott_NoObject' });
+SCHEMA.fields['@SPS_LCHK'] = [F('Uso', 'A', 'Onde é usado', { size: 3, vv: { MOV: 'Movimentação', OS: 'Ordem de serviço' } }),
+  F('TipoAtivo', 'A', 'Tipo de ativo (vazio = todos)', { size: 3 }), F('Familia', 'A', 'Família (vazio = todas)', { size: 50 }),
+  F('TipoOS', 'A', 'Tipo de OS (vazio = todos)', { size: 3 }), F('Itens', 'T', 'Itens (JSON)'), F('Ativo', 'A', 'Ativo', { size: 1, vv: { S: 'Sim', N: 'Não' }, def: 'S' })];
+
 const FTYPE = { A: ['db_Alpha', 'st_None'], N: ['db_Numeric', 'st_None'], D: ['db_Date', 'st_None'], P: ['db_Float', 'st_Price'],
   Q: ['db_Float', 'st_Quantity'], M: ['db_Float', 'st_Measurement'], S: ['db_Float', 'st_Sum'], T: ['db_Memo', 'st_None'] };
 
@@ -411,5 +418,8 @@ export const CFG_DEFAULTS = {
   REAJ_AUTO: 'N',
   REAJ_AVISO_DIAS: '30',
   CHAMADO_PUBLICO: 'S',
+  // v8 — produto por cliente: segmento e módulos ligados (vazio = todos)
+  SEGMENTO: 'MISTA',
+  MODULOS: '',
   SCHEMA_VERSION: '0',
 };

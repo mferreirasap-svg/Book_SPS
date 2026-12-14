@@ -1,6 +1,6 @@
-import { CFG_DEFAULTS } from '../b1/schema.js';
 // Cadastros: ativos, famílias, regras de cobrança e consultas ao B1 (clientes e itens).
-import { DOM } from '../b1/schema.js';
+import { DOM, CFG_DEFAULTS } from '../b1/schema.js';
+import { modulosAtivos } from '../config/catalogo.js';
 import { badRequest, conflict, notFound } from '../lib/util.js';
 
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
@@ -54,6 +54,11 @@ const CODE = /^[A-Za-z0-9._-]{1,50}$/;
 
 export default async function cadastroRoutes(app, { deps }) {
   const { repos, audit, contracts, aftersales } = deps;
+  // Tipo de ativo precisa estar ligado para o cliente (Configurações › Módulos: Máquinas / Veículos).
+  const tipoLigado = async (tipo) => {
+    const set = await deps.config.ativos();
+    if (!set.has(tipo === 'VEI' ? 'VEI' : 'MAQ')) throw badRequest(`O tipo "${DOM.tipoAtivo[tipo] || tipo}" não está ativo para esta empresa (Configurações › Módulos).`);
+  };
   const can = app.can;
 
   /* ---- ativos ---- */
@@ -74,6 +79,7 @@ export default async function cadastroRoutes(app, { deps }) {
     if (!CODE.test(code)) throw badRequest('Código inválido (letras, números, ponto, hífen).');
     if (await repos.assets.get(code)) throw conflict('Já existe um ativo com este código.');
     const rec = { Code: code, ...assetFields(req.body), U_Status: 'DIS', U_CtrAtual: 0 };
+    await tipoLigado(rec.U_Tipo);
     await repos.assets.create(rec);
     audit.record(req, { action: 'criar', entity: 'ativo', id: code, after: rec });
     return repos.assets.get(code);
@@ -110,6 +116,7 @@ export default async function cadastroRoutes(app, { deps }) {
     if (!CODE.test(Code)) throw badRequest('Código da família inválido.');
     const rec = { Code, Name: str(req.body.Name, 100), U_Tipo: req.body.U_Tipo, U_Caract: str(req.body.U_Caract, 254) };
     if (!rec.Name || !DOM.tipoAtivo[rec.U_Tipo]) throw badRequest('Informe nome e tipo da família.');
+    await tipoLigado(rec.U_Tipo);
     if (await repos.families.get(Code)) throw conflict('Já existe uma família com este código.');
     await repos.families.create(rec);
     audit.record(req, { action: 'criar', entity: 'familia', id: Code, after: rec });
@@ -150,7 +157,7 @@ export default async function cadastroRoutes(app, { deps }) {
   app.get('/settings/public', async () => {
     const c = await repos.settings.all();
     const lista = (k) => String(c[k] ?? CFG_DEFAULTS[k] ?? '').split(';').map((s) => s.trim()).filter(Boolean);
-    return { EMPRESA: c.EMPRESA || '', CHK_EQP: c.CHK_EQP || '', CHK_VEI: c.CHK_VEI || '', DIAS_ALERTA_FAT: c.DIAS_ALERTA_FAT || '7', ITEM_SERVICO: c.ITEM_SERVICO || 'SLOC800',
+    return { EMPRESA: c.EMPRESA || '', SEGMENTO: c.SEGMENTO || 'MISTA', MODULOS: [...modulosAtivos(c)], DIAS_ALERTA_FAT: c.DIAS_ALERTA_FAT || '7', ITEM_SERVICO: c.ITEM_SERVICO || 'SLOC800',
       EQUIPES: lista('EQUIPES'), REGIOES: lista('REGIOES'), INDICES: lista('INDICES'), REAJ_AUTO: c.REAJ_AUTO || 'N', CHAMADO_PUBLICO: c.CHAMADO_PUBLICO || 'S' };
   });
 }

@@ -2,16 +2,16 @@
 import { esc, brl, num, fmtD, fmtDT, compFmt, SETA, DOM, badge } from '../util.js';
 import { get } from '../api.js';
 
-export async function render(root, _p, { go, can }) {
+export async function render(root, _p, { go, can, temMod }) {
   const d = await get('/dashboard');
   const pv = can('chamados.ver') || can('os.ver') ? await get('/aftersales/dashboard').catch(() => null) : null;
   const al = await get('/alerts').catch(() => null);
   const a = d.ativos;
   const pend = al ? [
-    can('leituras.conferir') && al.leiturasPendentes ? { ir: 'leituras', t: `${al.leiturasPendentes} leitura(s) do campo a conferir`, s: 'Compare o número com a foto do mostrador.' } : null,
-    can('mo.aprovar') && al.apontamentosPendentes ? { ir: 'apontamentos', t: `${al.apontamentosPendentes} apontamento(s) de horas a aprovar`, s: 'Travam o faturamento da mão de obra.' } : null,
-    can('veiculos.docs') && al.veiculosVencidos ? { ir: 'veiculos', t: `${al.veiculosVencidos} documento(s) de veículo vencido(s)`, s: 'Licenciamento/IPVA em atraso: risco de apreensão.' } : null,
-    can('veiculos.docs') && al.veiculosVencendo ? { ir: 'veiculos', t: `${al.veiculosVencendo} documento(s) de veículo vencendo`, s: 'Programe o pagamento.' } : null,
+    temMod('LEI') && can('leituras.conferir') && al.leiturasPendentes ? { ir: 'leituras', t: `${al.leiturasPendentes} leitura(s) do campo a conferir`, s: 'Compare o número com a foto do mostrador.' } : null,
+    temMod('MO') && can('mo.aprovar') && al.apontamentosPendentes ? { ir: 'apontamentos', t: `${al.apontamentosPendentes} apontamento(s) de horas a aprovar`, s: 'Travam o faturamento da mão de obra.' } : null,
+    temMod('DOC') && can('veiculos.docs') && al.veiculosVencidos ? { ir: 'veiculos', t: `${al.veiculosVencidos} documento(s) de veículo vencido(s)`, s: 'Licenciamento/IPVA em atraso: risco de apreensão.' } : null,
+    temMod('DOC') && can('veiculos.docs') && al.veiculosVencendo ? { ir: 'veiculos', t: `${al.veiculosVencendo} documento(s) de veículo vencendo`, s: 'Programe o pagamento.' } : null,
   ].filter(Boolean) : [];
   const fams = Object.entries(d.familias).sort();
   root.innerHTML = `

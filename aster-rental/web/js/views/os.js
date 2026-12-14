@@ -1,5 +1,5 @@
 // Ordens de serviço: abertura, agenda, execução em campo (checklist, peças, fotos, assinatura), orçamento e conclusão.
-import { $, $$, esc, brl, num, fmtD, fmtDT, UN, DOM, badge, options, toast, acao, modal, closeModal, msg, debounce, pager, confirmar, SEARCH, SETA, hoje } from '../util.js';
+import { $, $$, esc, brl, num, fmtD, fmtDT, UN, DOM, badge, options, toast, acao, modal, closeModal, msg, debounce, pager, confirmar, SEARCH, SETA, hoje, tiposOSLigados } from '../util.js';
 import { get, post, put, qs } from '../api.js';
 import { filtro, S } from '../state.js';
 import { padAssinatura, reduzirFoto, posicaoAtual } from '../campo.js';
@@ -20,7 +20,7 @@ export async function render(root, params, c) {
   const nome = Object.fromEntries(tecs.map((t) => [t.Code, t.Name]));
   root.innerHTML = `<div class="card"><div class="toolbar">
     <div><label>Situação</label><select data-f="situacao"><option value="abertas" ${f.situacao === 'abertas' ? 'selected' : ''}>Em aberto</option>${options(DOM.statusOS, f.situacao)}<option value="" ${f.situacao === '' ? 'selected' : ''}>Todas</option></select></div>
-    <div><label>Tipo</label><select data-f="tipo">${options(DOM.tipoOS, f.tipo, { vazio: 'Todos' })}</select></div>
+    <div><label>Tipo</label><select data-f="tipo">${options(tiposOSLigados(S.cfg.MODULOS), f.tipo, { vazio: 'Todos' })}</select></div>
     <div><label>Equipe</label><select data-f="equipe"><option value="">Todas</option>${(S.cfg.EQUIPES || []).map((x) => `<option ${f.equipe === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
     <div><label>Região</label><select data-f="regiao"><option value="">Todas</option>${(S.cfg.REGIOES || []).map((x) => `<option ${f.regiao === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
     ${c.can('os.todas') ? `<div><label>Técnico</label><select data-f="tecnico"><option value="">Todos</option>${tecs.map((t) => `<option value="${esc(t.Code)}" ${f.tecnico === t.Code ? 'selected' : ''}>${esc(t.Name)}</option>`).join('')}</select></div>` : ''}
@@ -64,7 +64,7 @@ export async function render(root, params, c) {
 export async function nova(c, pre = {}) {
   const [ativos, tecs] = await Promise.all([get('/assets?size=200'), get('/technicians')]);
   const m = modal(`<h2>Nova ordem de serviço</h2><div class="grid">
-    <div><label>Tipo</label><select id="nTipo">${options(DOM.tipoOS, pre.tipo || 'COR')}</select></div>
+    <div><label>Tipo</label><select id="nTipo">${options(tiposOSLigados(S.cfg.MODULOS), pre.tipo || (S.cfg.MODULOS?.includes('PV') === false ? 'INT' : 'COR'))}</select></div>
     <div><label>Prioridade</label><select id="nPri">${options(DOM.prioridade, 'MED')}</select></div>
     <div class="span2"><label>Equipamento</label><select id="nAtv"><option value="">Selecione…</option>${ativos.items.filter((a) => a.U_Status !== 'BAI').map((a) => `<option value="${esc(a.Code)}" ${pre.ativo === a.Code ? 'selected' : ''}>${esc(a.Code)} — ${esc(a.Name)}${a.U_Status === 'LOC' ? ' (no cliente)' : ` (${esc(DOM.statusAtivo[a.U_Status])})`}</option>`).join('')}</select></div>
     <div><label>Técnico</label><select id="nTec"><option value="">(agendar depois)</option>${tecs.filter((t) => t.U_Ativo !== 'N').map((t) => `<option value="${esc(t.Code)}">${esc(t.Name)}</option>`).join('')}</select></div>

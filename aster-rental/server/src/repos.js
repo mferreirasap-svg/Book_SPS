@@ -252,6 +252,10 @@ export function createRepos(sl) {
     ...udt(SET.REJ),
     list: (ctr) => sl.getAll(query(SET.REJ, { filter: ctr ? eq('U_CtrEntry', Number(ctr)) : undefined, orderby: 'U_Data desc' })),
   };
+  const checklists = {
+    ...udt(SET.CHK),
+    all: () => sl.getAll(query(SET.CHK, { orderby: 'Name asc' })),
+  };
   const pendings = {
     ...udt(SET.PEN),
     list: ({ ctr, status } = {}) => sl.getAll(query(SET.PEN, { filter: and(ctr && eq('U_CtrEntry', Number(ctr)), status && eq('U_Status', status)), orderby: 'U_CompOrig asc' })),
@@ -261,5 +265,5 @@ export function createRepos(sl) {
   const period = (from, to) => and(ge('U_Data', from), le('U_Data', to));
 
   return { sl, assets, families, rules, contracts, movements, readings, offPeriods, installments, fines, settings, partners, items, period,
-    tickets, orders, technicians, plans, surveys, operators, appointments, adjustments, vehicleDocs, calendar, indices, readjusts, pendings };
+    tickets, orders, technicians, plans, surveys, operators, appointments, adjustments, vehicleDocs, calendar, indices, readjusts, pendings, checklists };
 }

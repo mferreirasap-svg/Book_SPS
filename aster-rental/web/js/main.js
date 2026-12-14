@@ -27,6 +27,7 @@ import * as veiculos from './views/veiculos.js';
 import * as manutencao from './views/manutencao.js';
 import * as mapa from './views/mapa.js';
 import * as carteira from './views/carteira.js';
+import * as config from './views/config.js';
 import { abrirPortal } from './portal.js';
 
 iniciarNumerosBR();
@@ -36,33 +37,37 @@ const VIEWS = [
   { key: 'painel', title: 'Painel', perm: 'painel.ver', mod: painel },
   { key: 'contratos', title: 'Contratos', perm: 'contratos.ver', mod: contratos },
   { key: 'movimentacao', title: 'Movimentação', perm: 'mov.registrar', mod: movimentacao },
-  { key: 'lancar', title: 'Lançar leitura (campo)', perm: 'leituras.lancar', mod: lancar },
+  { key: 'lancar', title: 'Lançar leitura (campo)', perm: 'leituras.lancar', mod: lancar, mods: 'LEI' },
   { key: 'leituras', title: 'Leituras', perm: 'leituras.ver', mod: leituras },
-  { key: 'apontamentos', title: 'Horas do operador', perm: ['mo.apontar', 'mo.aprovar'], mod: apontamentos },
+  { key: 'apontamentos', title: 'Horas do operador', perm: ['mo.apontar', 'mo.aprovar'], mod: apontamentos, mods: 'MO' },
   { key: 'faturamento', title: 'Faturamento', perm: 'faturamento.ver', mod: faturamento },
-  { key: 'carteira', title: 'Carteira e reajustes', perm: ['carteira.ver', 'reajuste.aplicar'], mod: carteira },
-  { key: 'multas', title: 'Multas', perm: 'multas.ver', mod: multas },
+  { key: 'carteira', title: 'Carteira e reajustes', perm: ['carteira.ver', 'reajuste.aplicar'], mod: carteira, mods: 'CART' },
+  { key: 'multas', title: 'Multas', perm: 'multas.ver', mod: multas, mods: 'MUL' },
   { sec: 'Pós-venda' },
-  { key: 'chamados', title: 'Chamados', perm: 'chamados.ver', mod: chamados },
-  { key: 'os', title: 'Ordens de serviço', perm: 'os.ver', mod: os },
-  { key: 'agenda', title: 'Agenda da equipe', perm: 'os.ver', mod: agenda },
-  { key: 'mapa', title: 'Mapa da equipe', perm: ['geo.ver'], mod: mapa },
-  { key: 'preventivas', title: 'Preventivas', perm: 'os.ver', mod: preventivas },
-  { key: 'satisfacao', title: 'Satisfação (NPS)', perm: 'pesquisa.ver', mod: satisfacao },
-  { key: 'portalcli', title: 'Portal do cliente', perm: 'portal.gerir', mod: portalcli },
-  { key: 'tecnicos', title: 'Técnicos e planos', perm: ['planos.editar', 'os.editar'], mod: tecnicos },
+  { key: 'chamados', title: 'Chamados', perm: 'chamados.ver', mod: chamados, mods: 'PV' },
+  { key: 'os', title: 'Ordens de serviço', perm: 'os.ver', mod: os, mods: ['PV', 'MAN'] },
+  { key: 'agenda', title: 'Agenda da equipe', perm: 'os.ver', mod: agenda, mods: 'PV' },
+  { key: 'mapa', title: 'Mapa da equipe', perm: ['geo.ver'], mod: mapa, mods: 'GEO' },
+  { key: 'preventivas', title: 'Preventivas', perm: 'os.ver', mod: preventivas, mods: ['PV', 'MAN'] },
+  { key: 'satisfacao', title: 'Satisfação (NPS)', perm: 'pesquisa.ver', mod: satisfacao, mods: 'PV' },
+  { key: 'portalcli', title: 'Portal do cliente', perm: 'portal.gerir', mod: portalcli, mods: 'PORT' },
+  { key: 'tecnicos', title: 'Técnicos e planos', perm: ['planos.editar', 'os.editar'], mod: tecnicos, mods: ['PV', 'MAN', 'MO'] },
   { sec: 'Frota' },
   { key: 'ativos', title: 'Ativos', perm: 'ativos.ver', mod: ativos },
   { key: 'disponibilidade', title: 'Disponibilidade', perm: 'ativos.ver', mod: disponibilidade },
-  { key: 'manutencao', title: 'Manutenção da frota', perm: 'manutencao.ver', mod: manutencao },
-  { key: 'veiculos', title: 'Documentação de veículos', perm: 'veiculos.docs', mod: veiculos },
+  { key: 'manutencao', title: 'Manutenção da frota', perm: 'manutencao.ver', mod: manutencao, mods: 'MAN' },
+  { key: 'veiculos', title: 'Documentação de veículos', perm: 'veiculos.docs', mod: veiculos, mods: 'DOC' },
   { sec: 'Configuração' },
+  { key: 'config', title: 'Configurações', perm: 'admin.parametros', mod: config },
   { key: 'cadastros', title: 'Famílias e regras', perm: 'contratos.ver', mod: cadastros },
   { key: 'integracao', title: 'Integração SAP B1', perm: ['admin.instalar', 'admin.parametros'], mod: integracao },
-  { key: 'admin', title: 'Administração', perm: ['admin.usuarios', 'admin.parametros', 'admin.instalar', 'auditoria.ver'], mod: admin },
+  { key: 'admin', title: 'Administração', perm: ['admin.usuarios', 'admin.instalar', 'admin.api', 'auditoria.ver'], mod: admin },
 ];
 
 export const can = (p) => (Array.isArray(p) ? p : [p]).some((x) => S.user?.perms.includes(x));
+/** Módulo ligado para esta empresa (Configurações › Módulos). */
+export const temMod = (m) => !m || (Array.isArray(m) ? m : [m]).some((x) => (S.cfg.MODULOS || ['LOC', 'MAQ', 'VEI', 'MUL', 'DOC', 'LEI', 'MO', 'CART', 'PV', 'PORT', 'MAN', 'GEO', 'API']).includes(x));
+const visivel = (v) => can(v.perm) && temMod(v.mods);
 
 // Rota atual. No servidor, fica no endereço (#/tela?param=valor) e permite voltar e favoritar.
 // No link online (modo demonstração) a navegação é interna, porque o quadro não repassa o endereço.
@@ -104,7 +109,7 @@ function renderMenu(active) {
   const grupos = [];
   for (const v of VIEWS) {
     if (v.sec) grupos.push({ sec: v.sec, itens: [] });
-    else if (can(v.perm)) grupos[grupos.length - 1].itens.push(v);
+    else if (visivel(v)) grupos[grupos.length - 1].itens.push(v);
   }
   const atual = grupos.find((g) => g.itens.some((v) => v.key === active));
   if (atual && menuFechados.delete(atual.sec)) salvarMenu();
@@ -134,7 +139,7 @@ export function setTitle(t) {
 async function render() {
   if (!S.user) return;
   const { key, params } = rota;
-  const allowed = VIEWS.filter((v) => v.key && can(v.perm));
+  const allowed = VIEWS.filter((v) => v.key && visivel(v));
   const view = allowed.find((v) => v.key === key) || allowed[0];
   if (!view) {
     $('#view').innerHTML = '<div class="card empty">Seu perfil não tem acesso a nenhuma tela. Fale com o administrador.</div>';
@@ -148,7 +153,7 @@ async function render() {
   root.innerHTML = '<div class="empty">Carregando…</div>';
   S.view = view.key;
   try {
-    await view.mod.render(root, params, { go, can, setTitle });
+    await view.mod.render(root, params, { go, can, setTitle, temMod, recarregarConfig });
   } catch (e) {
     if (e.status !== 401) root.innerHTML = `<div class="card"><div class="msg err">${esc(e.message)}</div></div>`;
   }
@@ -161,6 +166,12 @@ function showLogin() {
   $('#login').hidden = false;
   closeModal();
   setTimeout(() => $('#lgUser').focus(), 50);
+}
+
+/** Depois de mudar módulos ou parâmetros: relê a configuração pública e redesenha o menu. */
+async function recarregarConfig() {
+  S.cfg = await get('/settings/public').catch(() => S.cfg);
+  renderMenu(S.view);
 }
 
 async function startApp(me) {

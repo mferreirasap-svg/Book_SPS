@@ -1,7 +1,7 @@
 // Ativos: consulta paginada, cadastro, edição e mudança de status (manutenção, baixa).
-import { $, $$, esc, brl, num, UN, DOM, badge, options, toast, acao, modal, closeModal, confirmar, debounce, pager, SEARCH, msg } from '../util.js';
+import { $, $$, esc, brl, num, UN, DOM, badge, options, toast, acao, modal, closeModal, confirmar, debounce, pager, SEARCH, msg, tiposAtivoLigados } from '../util.js';
 import { get, post, put, qs } from '../api.js';
-import { filtro } from '../state.js';
+import { filtro, S } from '../state.js';
 import { abrirHistorico } from './historico.js';
 
 let ctx;
@@ -14,7 +14,7 @@ export async function render(root, params, c) {
   fams = await get('/families');
   const r = await get(`/assets${qs({ ...f, size: 50 })}`);
   root.innerHTML = `<div class="card"><div class="toolbar">
-    <div><label>Tipo</label><select data-f="tipo">${options(DOM.tipoAtivo, f.tipo, { vazio: 'Todos' })}</select></div>
+    <div><label>Tipo</label><select data-f="tipo">${options(tiposAtivoLigados(S.cfg.MODULOS), f.tipo, { vazio: 'Todos' })}</select></div>
     <div><label>Família</label><select data-f="familia"><option value="">Todas</option>${fams.map((x) => `<option value="${esc(x.Code)}" ${f.familia === x.Code ? 'selected' : ''}>${esc(x.Name)}</option>`).join('')}</select></div>
     <div><label>Status</label><select data-f="status">${options({ DIS: 'Disponível', LOC: 'Locado', MAN: 'Manutenção', BAI: 'Baixado' }, f.status, { vazio: 'Todos' })}</select></div>
     <div style="flex:1" class="search"><label>Buscar</label>${SEARCH}<input data-f="q" value="${esc(f.q)}" placeholder="código, descrição, placa, série, modelo"></div>
@@ -67,7 +67,7 @@ function form(a, reload) {
   a ||= { U_Tipo: 'EQP', U_Filial: 1, U_Medidor: 0 };
   const i = (k, l, o = '') => `<div><label>${l}</label><input data-af="${k}" value="${esc(a[k] ?? '')}" ${o}></div>`;
   const m = modal(`<h2>${novo ? 'Novo ativo' : `Ativo ${esc(a.Code)}`}</h2><div class="grid">
-    <div><label>Tipo</label><select data-af="U_Tipo">${options(DOM.tipoAtivo, a.U_Tipo)}</select></div>
+    <div><label>Tipo</label><select data-af="U_Tipo">${options(a.Code ? DOM.tipoAtivo : tiposAtivoLigados(S.cfg.MODULOS), a.U_Tipo)}</select></div>
     ${i('Code', 'Código', novo ? 'placeholder="ex.: EQP-0010"' : 'readonly')}
     <div class="span2"><label>Descrição</label><input data-af="Name" value="${esc(a.Name || '')}" maxlength="100"></div>
     <div><label>Família</label><select data-af="U_Familia"><option value=""></option>${fams.map((x) => `<option value="${esc(x.Code)}" ${a.U_Familia === x.Code ? 'selected' : ''}>${esc(x.Name)}</option>`).join('')}</select></div>

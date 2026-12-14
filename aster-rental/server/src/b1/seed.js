@@ -274,6 +274,24 @@ export function demoSeed() {
     }
   }
   sets.U_SPS_LREJ = [];
+  // v8: checklists cadastrados (o mais específico vale: família > tipo de ativo > geral).
+  const CK = (Code, Name, U_Uso, U_TipoAtivo, U_Familia, U_TipoOS, itens) => ({ Code, Name, U_Uso, U_TipoAtivo, U_Familia, U_TipoOS, U_Ativo: 'S',
+    U_Itens: JSON.stringify(itens.map((t) => (Array.isArray(t) ? { t: t[0], foto: 'S' } : { t, foto: 'N' }))) });
+  sets.U_SPS_LCHK = [
+    CK('CHK-MAQ', 'Máquinas — entrega e devolução', 'MOV', 'EQP', '', '', [['Limpeza geral'], 'Nível de óleo e fluidos', ['Sem vazamentos'], 'Pneus / esteiras',
+      'Implementos e acessórios', 'Funcionamento geral', 'Manual e documentação']),
+    CK('CHK-RETRO', 'Retroescavadeira — entrega e devolução', 'MOV', 'EQP', 'RETRO', '', [['Caçamba e dentes'], ['Braço e lança (trincas, vazamentos)'], 'Pinos e buchas lubrificados',
+      'Patolas', 'Pneus', 'Nível de óleo e fluidos', ['Painel e horímetro'], 'Cabine, vidros e espelhos', 'Funcionamento geral']),
+    CK('CHK-GER', 'Gerador — entrega e devolução', 'MOV', 'EQP', 'GERADOR', '', ['Nível de óleo e líquido de arrefecimento', 'Combustível', ['Painel e horímetro'],
+      'Cabos e conectores', 'Aterramento', 'Teste com carga']),
+    CK('CHK-VEI', 'Veículos — entrega e devolução', 'MOV', 'VEI', '', '', ['Documento (CRLV)', 'Pneus e estepe', 'Macaco, triângulo e chave de roda', ['Lataria sem avarias'],
+      ['Vidros e retrovisores'], 'Faróis e lanternas', 'Limpeza interna', ['Painel e hodômetro'], 'Combustível']),
+    CK('CHK-OS-COR', 'OS corretiva', 'OS', '', '', 'COR', ['Diagnóstico registrado', ['Peças substituídas'], 'Teste de funcionamento', 'Orientação ao operador']),
+    CK('CHK-OS-INS', 'Entrega técnica', 'OS', '', '', 'INS', ['Apresentação dos comandos', 'Itens de segurança', 'Rotina de inspeção diária', 'Assinatura do operador treinado']),
+    CK('CHK-OS-VIS', 'Vistoria', 'OS', '', '', 'VIS', [['Estado geral'], 'Horímetro/hodômetro conferido', 'Uso conforme contrato']),
+    CK('CHK-OS-REP', 'Reparo de avaria', 'OS', '', '', 'REP', [['Avaria registrada com fotos'], 'Causa (desgaste normal ou mau uso)', 'Reparo executado', 'Teste de funcionamento final']),
+    CK('CHK-OS-INT', 'Manutenção interna (oficina)', 'OS', '', '', 'INT', ['Diagnóstico registrado', 'Peças substituídas conferidas', 'Teste de funcionamento', 'Limpeza e lubrificação', 'Liberado para locação']),
+  ];
   sets.U_SPS_LPEN = [];
   sets.U_SPS_LCAL = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((f, i) => ({ Code: `MG-${f}`, Name: `MG-${f}`, U_UF: 'MG', U_Final: f,
     U_MesLic: 3 + Math.floor(i / 2), U_MesIPVA: 1 + Math.floor(i / 4) }));

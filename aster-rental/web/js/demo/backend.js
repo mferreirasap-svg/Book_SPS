@@ -18,6 +18,7 @@ import integracaoRoutes from '../../server/src/routes/integracao.js';
 import portalRoutes from '../../server/src/routes/portal.js';
 import campoRoutes from '../../server/src/routes/campo.js';
 import gestaoRoutes from '../../server/src/routes/gestao.js';
+import configRoutes from '../../server/src/routes/config.js';
 
 const DEMO_PASSWORD = 'Demo2026senha';
 const K = { keys: 'aster-rental-demo-apikeys', pos: 'aster-rental-demo-posicoes', b1: 'aster-rental-demo-b1', users: 'aster-rental-demo-users', audit: 'aster-rental-demo-audit', session: 'aster-rental-demo-sessions', token: 'aster-rental-demo-token' };
@@ -283,7 +284,7 @@ export async function createDemoBackend() {
   const deps = { cfg, auth, audit, jobs, sl, idem, montarDemo, ...createServices({ sl, audit, jobs, posicoes }) };
 
   const { app, routes } = createRouter();
-  for (const r of [authRoutes, cadastroRoutes, operacaoRoutes, faturamentoRoutes, adminRoutes, posvendaRoutes, integracaoRoutes, portalRoutes, campoRoutes, gestaoRoutes]) await r(app, { deps });
+  for (const r of [authRoutes, cadastroRoutes, operacaoRoutes, faturamentoRoutes, adminRoutes, posvendaRoutes, integracaoRoutes, portalRoutes, campoRoutes, gestaoRoutes, configRoutes]) await r(app, { deps });
   app.get('/health', async () => ({ ok: true, b1Mode: 'mock', version: 'demo' }));
   const PUBLIC = new Set(['/auth/login', '/health']);
   let token = ls.get(K.token);
@@ -317,6 +318,7 @@ export async function createDemoBackend() {
         if (!req.user) throw new HttpError(401, 'Sessão expirada. Entre novamente.');
       }
       if (path === '/auth/login' && (typeof req.body.login !== 'string' || typeof req.body.password !== 'string')) throw badRequest('Dados inválidos.');
+      await deps.config.exigirModulo(path);
       const pre = route.opts.preHandler;
       for (const h of Array.isArray(pre) ? pre : pre ? [pre] : []) await h(req, reply);
       const out = await route.handler(req, reply);

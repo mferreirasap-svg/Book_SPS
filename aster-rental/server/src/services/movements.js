@@ -7,10 +7,10 @@ import { validarFotos } from '../lib/fotos.js';
 
 const TIPOS = ['ENT', 'DEV', 'SUB', 'MAN', 'RET'];
 
-export function createMovementService({ repos, audit, contracts }) {
-  async function checklistItems(tipoAtivo) {
-    const cfg = await repos.settings.all();
-    return String(cfg[tipoAtivo === 'VEI' ? 'CHK_VEI' : 'CHK_EQP'] || '').split('\n').map((s) => s.trim()).filter(Boolean);
+export function createMovementService({ repos, audit, contracts, config }) {
+  /** Itens do checklist de entrega/devolução: o cadastrado para a família, senão para o tipo de ativo, senão o geral. */
+  async function checklistItems(tipoAtivo, familia = '') {
+    return (await config.checklistPara({ uso: 'MOV', tipoAtivo, familia })).itens.map((i) => i.t);
   }
 
   async function register(req, input) {
@@ -32,7 +32,7 @@ export function createMovementService({ repos, audit, contracts }) {
     if (leitura != null && leitura < medAtual) throw badRequest(`Leitura menor que a última registrada (${medAtual}).`);
 
     if (['ENT', 'DEV', 'SUB'].includes(tipo)) {
-      const itens = await checklistItems(at.U_Tipo);
+      const itens = await checklistItems(at.U_Tipo, at.U_Familia);
       const resp = input.checklist || {};
       const falta = itens.filter((i) => !['OK', 'NOK', 'NA'].includes(resp[i]?.r));
       if (falta.length) throw badRequest(`Checklist incompleto: ${falta.join(', ')}.`);
