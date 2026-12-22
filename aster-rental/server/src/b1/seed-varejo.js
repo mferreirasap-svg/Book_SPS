@@ -6,7 +6,7 @@ export function seedVarejo(sets, h) {
     ['SLOCV-ECO', 'Locação de veículo — econômico'], ['SLOCV-INT', 'Locação de veículo — intermediário'], ['SLOCV-SUV', 'Locação de veículo — SUV'],
     ['SLOCV-PIC', 'Locação de veículo — picape'], ['SLOCV-KM', 'Quilometragem excedente'], ['SLOCV-HEX', 'Horas extras de locação'],
     ['SLOCV-COMB', 'Reabastecimento'], ['SLOCV-RET', 'Taxa de devolução em outra loja'], ['SLOCV-AVA', 'Ressarcimento de avarias'],
-    ['SLOCV-PROT', 'Proteção do veículo'], ['SLOCV-ADIC', 'Adicionais da locação'],
+    ['SLOCV-PROT', 'Proteção do veículo'], ['SLOCV-MUL', 'Multa de trânsito e taxa administrativa'], ['SLOCV-ADIC', 'Adicionais da locação'],
   ].map(([ItemCode, ItemName]) => ({ ItemCode, ItemName, SalesItem: 'tYES', Valid: 'tYES' })));
   sets.Warehouses.push(...[['VCNF', 'Varejo — Aeroporto de Confins'], ['VSAV', 'Varejo — Savassi'], ['VCTG', 'Varejo — Contagem']]
     .map(([WarehouseCode, WarehouseName]) => ({ WarehouseCode, WarehouseName })));

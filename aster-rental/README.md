@@ -221,6 +221,8 @@ Menu **Configuração › Configurações** (permissão `admin.parametros`). Fon
 - **Listas:** equipes, regiões e índices com editor próprio (incluir, ordenar, remover).
 - **Checklists:** cadastro próprio (`@SPS_LCHK`), por uso (movimentação ou tipo de OS), tipo de ativo e família, com itens que pedem foto.
   Vale o mais específico: família > tipo de ativo > geral.
+- **Vistoria com foto obrigatória** (`VIST_FOTO_OBRIG`): itens do checklist marcados "pede foto" ganham um botão de câmera; com o parâmetro em
+  "obrigatória", entrega, devolução, troca, OS e retirada/devolução do varejo só concluem com a foto de cada um desses itens (legenda = nome do item).
 - O de-para técnico com o SAP B1 continua em Integração SAP B1 › De-para e mostra só os campos dos módulos ligados.
 
 Para incluir um parâmetro novo: declarar em `CFG_DEFAULTS` (schema) e no catálogo (`PARAMETROS`, com módulo, grupo, rótulo e tipo). A tela se monta sozinha.
@@ -240,6 +242,8 @@ Módulo **VAR** (depende de veículos), ligado pelo segmento "Varejo de veículo
 - **Lojas e tarifas:** lojas (filial e depósito do B1), categorias (ACRISS, idade, garantia, item da diária), tabelas de preço por canal, loja e acordo
   corporativo, proteções e adicionais, taxas entre lojas.
 - **Parâmetros por loja:** em Configurações › Parâmetros › Varejo, os parâmetros marcados podem ter valor próprio por loja (`NOME@LOJA`); vazio usa o geral.
+- **Multas:** a multa de um carro do varejo encontra a locação pela data e hora e traz o condutor principal com a CNH (para a indicação).
+  "Repassar" emite na hora a nota da multa mais a taxa administrativa (`VAR_MULTA_TAXA`, item `VAR_ITEM_MULTA`) para o cliente no SAP B1.
 - **Gateway de pagamento:** em aberto (`VAR_GATEWAY`). O adaptador `SIMULADO` (`server/src/services/pagamentos.js`) aprova tudo, menos cartão final 0000;
   o adaptador real implementa `preAutorizar`, `capturar`, `cancelar`, `cobrarPix` e `devolverPix`.
 - Estruturas: `@SPS_LLOJ`, `@SPS_LCAT`, `@SPS_LTAR`/`@SPS_LTA1`, `@SPS_LADI`, `@SPS_LTRL`, UDOs `SPSLRES` (reserva) e `SPSLRAC` (contrato, com condutores,

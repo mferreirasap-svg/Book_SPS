@@ -1,7 +1,7 @@
 // Estruturas do Áster Rental no SAP B1: tabelas (UDT), campos (UDF) e objetos (UDO).
 // O instalador cria tudo pela Service Layer. Ao mudar algo aqui, incremente SCHEMA_VERSION.
 
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 export const SET = {
   ATV: 'SPSLATV',
@@ -184,6 +184,8 @@ export const SCHEMA = {
       F('Valor', 'S', 'Valor'), F('CtrEntry', 'N', 'Contrato (DocEntry)'), F('CtrLine', 'N', 'Linha do contrato'),
       F('CardName', 'A', 'Cliente', { size: 100 }), F('Condutor', 'A', 'Condutor', { size: 100 }),
       F('Status', 'A', 'Status', { size: 3, vv: DOM.statusMulta, def: 'PEN' }), F('Comp', 'A', 'Competência faturada', { size: 6 }),
+      F('RacEntry', 'N', 'Contrato de varejo (DocEntry)'), F('CardCode', 'A', 'Cliente (código)', { size: 15 }), F('CNH', 'A', 'CNH do condutor', { size: 20 }),
+      F('DocB1', 'N', 'Nota da cobrança (varejo)'),
     ],
     '@SPS_LCFG': [F('Valor', 'T', 'Valor do parâmetro')],
     '@SPS_LCHA': [
@@ -514,6 +516,8 @@ export const CFG_DEFAULTS = {
   VAR_ITEM_COMB: 'SLOCV-COMB',
   VAR_ITEM_RET: 'SLOCV-RET',
   VAR_ITEM_AVA: 'SLOCV-AVA',
+  VAR_ITEM_MULTA: 'SLOCV-MUL',
+  VAR_MULTA_TAXA: '50',
   VAR_CARTAO_B1: '1',
   VAR_CONTA_PIX: '',
   SCHEMA_VERSION: '0',

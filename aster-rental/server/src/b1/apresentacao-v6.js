@@ -197,6 +197,11 @@ export async function montarV9({ S, h, tenta }) {
   await retirar({ ativo: 'VAR-009', categoria: 'SUV', lojaRet: 'CNF', lojaDev: 'CNF', dtRet: mais(-96), dtDevPrev: mais(-20), cliente: { nome: 'Fernanda Rocha', doc: '714.602.380-01', email: 'fernanda@example.com' },
     condutores: cond('Fernanda Rocha', '714.602.380-01', '1988-01-22'), checklist: ok, adicionais: 'PROT-TOT:1;GPS:1', garantia: { forma: 'PIX' } });
 
+  // multa do carro alugado pela Fernanda: o sistema acha a locação e o condutor pela data e hora
+  const quando = mais(-50);
+  await tenta(() => S.operations.createFine({ user: { login: 'admin', perms: [] } }, { ativo: 'VAR-009', data: quando.slice(0, 10), hora: quando.slice(11, 16),
+    ait: 'MG7781234', valor: 130.16, descricao: 'Estacionar em local proibido' }));
+
   // devolvido hoje, aguardando fechamento (voltou com 1/4 a menos e um risco no para-choque)
   const dev = await retirar({ ativo: 'VAR-006', categoria: 'INT', lojaRet: 'CNF', lojaDev: 'CNF', dtRet: mais(-74), dtDevPrev: mais(-2), plano: 'KMC',
     cliente: { nome: 'Eduardo Santos', doc: '390.533.447-05' }, condutores: cond('Eduardo Santos', '390.533.447-05', '1979-04-03'), checklist: ok });

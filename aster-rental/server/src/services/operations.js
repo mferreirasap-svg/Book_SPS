@@ -1,5 +1,5 @@
 // Leituras, multas, disponibilidade e painel.
-import { SET, LN } from '../b1/schema.js';
+import { SET, LN, CFG_DEFAULTS } from '../b1/schema.js';
 import { key } from '../b1/odata.js';
 import { badRequest, notFound, d10, hoje, addDias, compDe, uid, agora } from '../lib/util.js';
 import { validarFoto } from '../lib/fotos.js';
@@ -94,6 +94,15 @@ export function createOperationsService({ repos, audit, billing }) {
     return out;
   }
 
+  /** Contrato de varejo com o carro na data/hora (retirada até a devolução, ou até agora se ainda está em uso). */
+  async function racOnDate(ativo, data, hora) {
+    if (!repos.varejo) return null;
+    const quando = `${data}T${/^\d{2}:\d{2}$/.test(hora || '') ? hora : '12:00'}`;
+    const racs = (await repos.varejo.contratos.all()).filter((r) => r.U_Ativo === ativo && r.U_Status !== 'CAN');
+    return racs.find((r) => r.U_DtRet <= quando && (r.U_Status === 'ABE' || (r.U_DtDev || r.U_DtDevPrev) >= quando))
+      || racs.find((r) => d10(r.U_DtRet) <= data && d10(r.U_DtDev || r.U_DtDevPrev) >= data) || null;
+  }
+
   /** Contrato e item que estavam com o ativo numa data (para identificar o condutor da multa). */
   async function contractOnDate(ativo, data) {
     const ctrs = [...(await repos.contracts.open()), ...(await repos.contracts.billable())];
@@ -114,11 +123,15 @@ export function createOperationsService({ repos, audit, billing }) {
     const valor = Number(input.valor);
     if (!(valor > 0)) throw badRequest('Informe o valor da multa.');
     const hit = await contractOnDate(at.Code, data);
+    const rac = hit ? null : await racOnDate(at.Code, data, input.hora);
+    const cond = rac ? (rac.SPS_LRA1Collection || []).find((x) => x.U_Principal === 'S') || rac.SPS_LRA1Collection?.[0] : null;
     const code = `M-${uid()}`;
     const rec = { Code: code, Name: `AIT ${String(input.ait || '').slice(0, 30)}`, U_Ativo: at.Code, U_Placa: at.U_Placa || '', U_DtInfr: data,
       U_HrInfr: String(input.hora || '').slice(0, 5), U_AIT: String(input.ait || '').slice(0, 30), U_Descricao: String(input.descricao || '').slice(0, 100),
       U_Valor: valor, U_CtrEntry: hit ? hit.c.DocEntry : 0, U_CtrLine: hit ? hit.l.LineId : 0, U_CardName: hit ? hit.c.U_CardName : '',
-      U_Condutor: hit ? hit.l.U_Condutor || '' : '', U_Status: 'PEN', U_Comp: '' };
+      U_Condutor: hit ? hit.l.U_Condutor || '' : cond?.U_Nome || '', U_Status: 'PEN', U_Comp: '',
+      U_RacEntry: rac ? rac.DocEntry : 0, U_CardCode: hit ? hit.c.U_CardCode || '' : rac?.U_CardCode || '', U_CNH: cond?.U_CNH || '', U_DocB1: 0 };
+    if (rac) rec.U_CardName = rac.U_CardName;
     await repos.fines.create(rec);
     audit.record(req, { action: 'criar', entity: 'multa', id: code, after: rec });
     return rec;
@@ -129,8 +142,22 @@ export function createOperationsService({ repos, audit, billing }) {
     if (!m) throw notFound('Multa');
     const ok = { PEN: ['IND', 'REP', 'PAG'], IND: ['REP', 'PAG'], REP: ['IND', 'PAG'] }[m.U_Status] || [];
     if (!ok.includes(status)) throw badRequest('Mudança de status não permitida para esta multa.');
-    if (status === 'REP' && !m.U_CtrEntry) throw badRequest('Multa sem contrato identificado não pode ser repassada.');
-    await repos.fines.patch(code, { U_Status: status });
+    if (status === 'REP' && !m.U_CtrEntry && !m.U_RacEntry) throw badRequest('Multa sem contrato identificado não pode ser repassada.');
+    const patch = { U_Status: status };
+    // Varejo: não há próxima fatura do contrato; a multa e a taxa administrativa viram uma nota avulsa para o cliente no SAP B1.
+    if (status === 'REP' && m.U_RacEntry && !Number(m.U_DocB1)) {
+      const c0 = { ...CFG_DEFAULTS, ...(await repos.settings.all()) };
+      const rac = await repos.varejo.contratos.get(m.U_RacEntry);
+      const taxa = Number(c0.VAR_MULTA_TAXA) || 0;
+      const lojas = rac ? await repos.varejo.lojas.get(rac.U_LojaRet) : null;
+      const doc = await repos.sl.request('POST', 'Invoices', { CardCode: m.U_CardCode || rac?.U_CardCode, DocDate: hoje(), DocDueDate: hoje(), U_SPS_RacEntry: m.U_RacEntry,
+        Comments: `Multa AIT ${m.U_AIT} — placa ${m.U_Placa} em ${d10(m.U_DtInfr)} — locação ${rac?.DocNum ?? m.U_RacEntry}`.slice(0, 254),
+        ...(Number(lojas?.U_Filial) ? { BPL_IDAssignedToInvoice: Number(lojas.U_Filial) } : {}),
+        DocumentLines: [{ ItemCode: c0.VAR_ITEM_MULTA, Quantity: 1, UnitPrice: Number(m.U_Valor), FreeText: `Multa ${m.U_AIT} ${m.U_Descricao}`.slice(0, 100) },
+          ...(taxa > 0 ? [{ ItemCode: c0.VAR_ITEM_MULTA, Quantity: 1, UnitPrice: taxa, FreeText: 'Taxa administrativa de multa' }] : [])] });
+      Object.assign(patch, { U_DocB1: doc.DocNum, U_Status: 'FAT', U_Comp: hoje().slice(0, 7).replace('-', '') });
+    }
+    await repos.fines.patch(code, patch);
     audit.record(req, { action: `status:${status}`, entity: 'multa', id: code, before: { U_Status: m.U_Status }, after: { U_Status: status } });
     return repos.fines.get(code);
   }
@@ -194,5 +221,5 @@ export function createOperationsService({ repos, audit, billing }) {
     };
   }
 
-  return { registerReading, conferirLeitura, importReadings, createFine, setFineStatus, availability, dashboard, contractOnDate };
+  return { registerReading, conferirLeitura, importReadings, createFine, setFineStatus, availability, dashboard, contractOnDate, racOnDate };
 }

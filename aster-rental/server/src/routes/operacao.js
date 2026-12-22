@@ -116,7 +116,10 @@ export default async function operacaoRoutes(app, { deps }) {
   app.get('/fines', { preHandler: can('multas.ver') }, async (req) => repos.fines.list({ status: req.query.status, q: req.query.q }));
   app.get('/fines/lookup', { preHandler: can('multas.ver') }, async (req) => {
     const hit = await operations.contractOnDate(String(req.query.ativo || ''), String(req.query.data || ''));
-    return hit ? { DocEntry: hit.c.DocEntry, DocNum: hit.c.DocNum, U_CardName: hit.c.U_CardName, U_Condutor: hit.l.U_Condutor || '' } : null;
+    if (hit) return { DocEntry: hit.c.DocEntry, DocNum: hit.c.DocNum, U_CardName: hit.c.U_CardName, U_Condutor: hit.l.U_Condutor || '' };
+    const rac = await operations.racOnDate(String(req.query.ativo || ''), String(req.query.data || ''), String(req.query.hora || ''));
+    const cond = rac ? (rac.SPS_LRA1Collection || []).find((x) => x.U_Principal === 'S') : null;
+    return rac ? { varejo: true, DocEntry: rac.DocEntry, DocNum: rac.DocNum, U_CardName: rac.U_CardName, U_Condutor: cond ? `${cond.U_Nome} (CNH ${cond.U_CNH})` : '' } : null;
   });
   app.post('/fines', { preHandler: can('multas.editar') }, async (req) => operations.createFine(req, req.body || {}));
   app.post('/fines/:code/status', { preHandler: can('multas.editar') }, async (req) => operations.setFineStatus(req, req.params.code, req.body?.status));

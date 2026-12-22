@@ -121,3 +121,19 @@ test('foto obrigatória nos itens do checklist que pedem foto (parâmetro de vis
   assert.equal(com.status, 200, JSON.stringify(com.body));
   assert.equal((await admin.put('/api/config/parameters', { VIST_FOTO_OBRIG: 'N' })).status, 200);
 });
+
+test('multa de carro do varejo: identifica a locação e o condutor; repassar emite a nota com a taxa no SAP', async () => {
+  const dia = agora().slice(0, 10);
+  const look = (await admin.get(`/api/fines/lookup?ativo=VAR-003&data=${dia}&hora=23:59`)).body;
+  assert.ok(look?.varejo, JSON.stringify(look));
+  assert.match(look.U_Condutor, /Ana Souza/);
+  const m = await admin.post('/api/fines', { ativo: 'VAR-003', data: dia, hora: '23:59', ait: 'AB123456', valor: 195.23, descricao: 'Excesso de velocidade' });
+  assert.equal(m.status, 200, JSON.stringify(m.body));
+  assert.ok(m.body.U_RacEntry > 0);
+  assert.equal(m.body.U_CNH, '01234567890');
+  const r = await admin.post(`/api/fines/${m.body.Code}/status`, { status: 'REP' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.U_Status, 'FAT');
+  const nota = b1.db.sets.Invoices.find((i) => i.DocNum === r.body.U_DocB1);
+  assert.equal(nota.DocumentLines.reduce((s, l) => s + l.UnitPrice, 0), 245.23, 'multa + taxa administrativa de 50');
+});

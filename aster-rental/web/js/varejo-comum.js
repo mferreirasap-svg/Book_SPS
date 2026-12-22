@@ -76,44 +76,40 @@ const lerVistoria = (root) => {
   });
   return r;
 };
+/** Caixa de fotos da janela atual. A janela (#modal) é reaproveitada: um só par de ouvintes, que sempre usa a caixa da vez. */
 function fotosCampo(fotos, root, id) {
   const desenhar = () => {
-    $(`#${id}`, root).innerHTML = `${fotos.map((f, i) => `<figure><img src="${f.src}" alt="foto ${i + 1}"><figcaption><button type="button" class="mini danger" data-tirafoto="${i}">remover</button></figcaption></figure>`).join('')}
-      ${fotos.length < 8 ? `<label class="chk-inline"><input type="file" accept="image/*" capture="environment" data-novafoto style="max-width:220px"></label>` : ''}`;
-  };
-  desenhar();
-  const selos = () => $$('[data-selo]', root).forEach((s) => {
-    if (s.innerHTML) s.innerHTML = seloFoto(s.dataset.selo, fotos);
-  });
-  root._fotos ||= {};
-  const ja = root._fotos[id];
-  root._fotos[id] = () => {
-    desenhar();
-    selos();
-  };
-  if (ja) return;
-  root.addEventListener('change', async (e) => {
-    if (e.target.dataset.fotoitem != null && e.target.files?.[0]) {
-      try {
-        await fotoDoItem(e.target, fotos, 8);
-      } catch (err) {
-        toast(err.message, 'err');
-      }
-      return root._fotos[id]();
+    const box = $(`#${id}`, root);
+    if (box) {
+      box.innerHTML = `${fotos.map((f, i) => `<figure><img src="${f.src}" alt="${esc(f.legenda || `foto ${i + 1}`)}"><figcaption>${f.legenda ? `${esc(f.legenda)} ` : ''}<button type="button" class="mini danger" data-tirafoto="${i}">remover</button></figcaption></figure>`).join('')}
+        ${fotos.length < 8 ? '<label class="chk-inline"><input type="file" accept="image/*" capture="environment" data-novafoto style="max-width:220px"></label>' : ''}`;
     }
-    if (!e.target.matches(`#${id} [data-novafoto]`) || !e.target.files?.[0]) return;
+    $$('[data-selo]', root).forEach((s) => {
+      if (s.innerHTML) s.innerHTML = seloFoto(s.dataset.selo, fotos);
+    });
+  };
+  root._caixaFotos = { fotos, desenhar };
+  desenhar();
+  if (root._ouvindoFotos) return;
+  root._ouvindoFotos = true;
+  root.addEventListener('change', async (e) => {
+    const cx = root._caixaFotos;
+    const item = e.target.dataset.fotoitem != null;
+    if (!cx || !e.target.files?.[0] || (!item && e.target.dataset.novafoto == null)) return;
     try {
-      fotos.push({ src: await reduzirFoto(e.target.files[0]), legenda: '' });
+      if (item) await fotoDoItem(e.target, cx.fotos, 8);
+      else cx.fotos.push({ src: await reduzirFoto(e.target.files[0]), legenda: '' });
     } catch (err) {
       toast(err.message, 'err');
     }
-    root._fotos[id]();
+    cx.desenhar();
   });
   root.addEventListener('click', (e) => {
-    const b = e.target.closest(`#${id} [data-tirafoto]`);
-    if (!b) return;
-    fotos.splice(Number(b.dataset.tirafoto), 1);
-    root._fotos[id]();
+    const b = e.target.closest('[data-tirafoto]');
+    const cx = root._caixaFotos;
+    if (!b || !cx) return;
+    cx.fotos.splice(Number(b.dataset.tirafoto), 1);
+    cx.desenhar();
   });
 }
 
