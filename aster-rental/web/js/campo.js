@@ -40,6 +40,24 @@ export function padAssinatura(cv, inicial = '') {
 }
 
 /** Reduz a foto para no máximo 1024 px e JPEG, para caber no registro (a versão em produção usa anexos do SAP B1). */
+/** Selo de item do checklist que pede foto: abre a câmera e a foto entra com a legenda do item. */
+export function seloFoto(item, fotos, { ativo = true } = {}) {
+  const tem = (fotos || []).some((f) => String(f.legenda || '').trim().toLowerCase() === String(item).trim().toLowerCase());
+  if (!ativo) return ` <span class="chip ${tem ? 'ok' : ''}">${tem ? '✓ foto' : 'foto'}</span>`;
+  const e = String(item).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return ` <label class="chip foto-item ${tem ? 'ok' : ''}" title="${tem ? 'Foto registrada — tocar para trocar' : 'Fotografar este item'}">${tem ? '✓ foto' : '📷 fotografar'}<input type="file" accept="image/*" capture="environment" data-fotoitem="${e}" hidden></label>`;
+}
+
+/** Inclui (ou troca) a foto de um item do checklist. */
+export async function fotoDoItem(input, fotos, max) {
+  const item = input.dataset.fotoitem;
+  const src = await reduzirFoto(input.files[0]);
+  const i = fotos.findIndex((f) => String(f.legenda || '').trim().toLowerCase() === item.trim().toLowerCase());
+  if (i >= 0) fotos[i] = { src, legenda: item };
+  else if (fotos.length >= max) throw new Error(`Limite de ${max} fotos: remova uma antes.`);
+  else fotos.push({ src, legenda: item });
+}
+
 export function reduzirFoto(file, max = 1024, qualidade = 0.6) {
   return new Promise((resolve, reject) => {
     if (!/^image\//.test(file.type)) return reject(new Error('Escolha um arquivo de imagem.'));

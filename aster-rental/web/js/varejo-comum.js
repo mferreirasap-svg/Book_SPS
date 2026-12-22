@@ -1,7 +1,7 @@
 // Varejo de veículos — peças comuns do balcão: loja atual, retirada, devolução, fechamento e detalhe do contrato.
 import { $, $$, esc, brl, num, fmtDT, agoraLocal, toast, acao, modal, closeModal, msg, debounce } from './util.js';
 import { get, post, qs } from './api.js';
-import { padAssinatura, reduzirFoto } from './campo.js';
+import { padAssinatura, reduzirFoto, seloFoto, fotoDoItem } from './campo.js';
 
 export const STATUS_RES = { CNF: 'Confirmada', ATD: 'Retirada', CAN: 'Cancelada', NSH: 'Não compareceu' };
 export const STATUS_RAC = { ABE: 'Em uso', DEV: 'Devolvido — a fechar', FEC: 'Fechado', CAN: 'Cancelado' };
@@ -59,10 +59,10 @@ const adicionaisHtml = (cad, sel) => `<div class="ad-grid">${cad.adicionais.filt
 const lerAdicionais = (root) => $$('[data-ad]', root).filter((e) => e.checked).map((e) => `${e.dataset.ad}:${$(`[data-adq="${e.dataset.ad}"]`, root)?.value || 1}`).join(';');
 
 /* ---------------- vistoria (checklist + fotos) ---------------- */
-async function vistoriaHtml(familia, prefixo) {
+async function vistoriaHtml(familia, prefixo, fotos = []) {
   const ck = await get(`/checklist/VEI${qs({ familia })}`);
   const pede = new Set(ck.fotos || []);
-  return `<table class="chk"><tbody>${ck.itens.map((it, i) => `<tr><td>${esc(it)}${pede.has(it) ? ' <span class="chip">foto</span>' : ''}</td><td style="white-space:nowrap">
+  return `<table class="chk"><tbody>${ck.itens.map((it, i) => `<tr><td>${esc(it)}<span data-selo="${esc(it)}">${pede.has(it) ? seloFoto(it, fotos) : ''}</span></td><td style="white-space:nowrap">
     ${['OK', 'NOK', 'NA'].map((v) => `<label><input type="radio" name="${prefixo}${i}" data-vchk="${esc(it)}" value="${v}" ${v === 'OK' ? 'checked' : ''}> ${{ OK: 'OK', NOK: 'Não OK', NA: 'N/A' }[v]}</label>`).join('')}</td>
     <td><input data-vobs="${esc(it)}" placeholder="observação"></td></tr>`).join('')}</tbody></table>`;
 }
@@ -82,11 +82,25 @@ function fotosCampo(fotos, root, id) {
       ${fotos.length < 8 ? `<label class="chk-inline"><input type="file" accept="image/*" capture="environment" data-novafoto style="max-width:220px"></label>` : ''}`;
   };
   desenhar();
+  const selos = () => $$('[data-selo]', root).forEach((s) => {
+    if (s.innerHTML) s.innerHTML = seloFoto(s.dataset.selo, fotos);
+  });
   root._fotos ||= {};
   const ja = root._fotos[id];
-  root._fotos[id] = desenhar;
+  root._fotos[id] = () => {
+    desenhar();
+    selos();
+  };
   if (ja) return;
   root.addEventListener('change', async (e) => {
+    if (e.target.dataset.fotoitem != null && e.target.files?.[0]) {
+      try {
+        await fotoDoItem(e.target, fotos, 8);
+      } catch (err) {
+        toast(err.message, 'err');
+      }
+      return root._fotos[id]();
+    }
     if (!e.target.matches(`#${id} [data-novafoto]`) || !e.target.files?.[0]) return;
     try {
       fotos.push({ src: await reduzirFoto(e.target.files[0]), legenda: '' });
@@ -146,7 +160,7 @@ export async function abrirRetirada({ cad, loja, reserva = null, onDone }) {
       <h3>Carro</h3><div class="grid">
         <div class="span2"><label>Carro no pátio</label><select id="rAtivo">${lista.map((a) => `<option value="${esc(a.Code)}" ${a.Code === F.ativo ? 'selected' : ''}>${esc(a.U_Placa)} — ${esc(a.Name)}${a.U_CatVar !== F.categoria ? ` (upgrade: ${esc(cats[a.U_CatVar]?.Name)})` : ''}</option>`).join('') || '<option value="">Nenhum carro liberado desta categoria ou acima</option>'}</select></div>
         <div><label>Hodômetro</label><input value="${car ? num(car.U_Medidor, 0) : ''}" disabled></div><div><label>Combustível</label><select id="rComb">${tanqueOpts(8)}</select></div></div>
-      <h3>Vistoria de saída</h3><div id="rVist">${car ? await vistoriaHtml(car.U_Familia, 'rv') : '<p class="sub">Escolha o carro.</p>'}</div>
+      <h3>Vistoria de saída</h3><div id="rVist">${car ? await vistoriaHtml(car.U_Familia, 'rv', F.fotos) : '<p class="sub">Escolha o carro.</p>'}</div>
       <h3>Fotos</h3><div class="fotos" id="rFotos"></div>
       <h3>Garantia</h3><div class="grid">
         <div><label>Forma</label><select id="rGar"><option value="CAR" ${F.garantia === 'CAR' ? 'selected' : ''}>Cartão de crédito (pré-autorização)</option><option value="PIX" ${F.garantia === 'PIX' ? 'selected' : ''}>PIX (caução)</option></select></div>
@@ -244,7 +258,7 @@ export async function abrirDevolucao({ cad, id, loja, onDone }) {
       <div><label>Data e hora</label><input type="datetime-local" id="dDt" value="${agoraLocal()}"></div>
       <div><label>Hodômetro (km)</label><input type="number" id="dKm" min="${r.U_KmRet}" placeholder="${num(r.U_KmRet, 0)}"></div>
       <div><label>Combustível</label><select id="dComb">${tanqueOpts(8)}</select></div></div>
-    <h3>Vistoria de chegada</h3><div id="dVist">${await vistoriaHtml(r.familia, 'dv')}</div>
+    <h3>Vistoria de chegada</h3><div id="dVist">${await vistoriaHtml(r.familia, 'dv', F.fotos)}</div>
     <h3>Avarias novas</h3><p class="sub">Compare com as fotos da saída. A cobrança fica limitada à franquia da proteção contratada.</p><div id="dAv">${avHtml()}</div>
     <button type="button" class="mini" data-a="addav">+ Avaria</button>
     <h3>Fotos</h3><div class="fotos" id="dFotos"></div>

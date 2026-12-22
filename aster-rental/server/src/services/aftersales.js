@@ -237,16 +237,19 @@ export function createAfterSalesService({ repos, audit, integ, posicoes, config 
 
   /* ================= ordens de serviço ================= */
 
-  async function checklistItens(os, c0) {
+  /** Itens do checklist da OS com a marca de foto: o do plano preventivo, senão o cadastrado (família > tipo > geral). */
+  async function checklistDaOS(os, c0) {
+    const texto = (s) => String(s || '').split('\n').map((x) => x.trim()).filter(Boolean).map((t) => ({ t }));
     if (os.U_Tipo === 'PRE' && os.U_Plano) {
       const p = await repos.plans.get(os.U_Plano);
-      if (p) return String(p.U_Checklist || '').split('\n').map((s) => s.trim()).filter(Boolean);
+      if (p) return texto(p.U_Checklist);
     }
     const at = os.U_Ativo ? await repos.assets.get(os.U_Ativo) : null;
     const tipoOS = os.U_Tipo === 'PRE' ? 'COR' : os.U_Tipo;
-    if (config) return (await config.checklistPara({ uso: 'OS', tipoOS, tipoAtivo: at?.U_Tipo || '', familia: at?.U_Familia || '' })).itens.map((i) => i.t);
-    return String((c0 || (await cfg()))[`CHK_OS_${tipoOS}`] || '').split('\n').map((s) => s.trim()).filter(Boolean);
+    if (config) return (await config.checklistPara({ uso: 'OS', tipoOS, tipoAtivo: at?.U_Tipo || '', familia: at?.U_Familia || '' })).itens;
+    return texto((c0 || (await cfg()))[`CHK_OS_${tipoOS}`]);
   }
+  const checklistItens = async (os, c0) => (await checklistDaOS(os, c0)).map((i) => i.t);
 
   const totalCobravel = (itens) => round2((itens || []).filter((i) => i.U_Cobrar === 'S').reduce((s, i) => s + (Number(i.U_Qtd) || 0) * (Number(i.U_Preco) || 0), 0));
 
@@ -266,9 +269,9 @@ export function createAfterSalesService({ repos, audit, integ, posicoes, config 
     if (!os) throw notFound('Ordem de serviço');
     await exigirMinha(req, os);
     const [itens, tec, at, pesq] = await Promise.all([
-      checklistItens(os), os.U_Tecnico ? repos.technicians.get(os.U_Tecnico) : null, os.U_Ativo ? repos.assets.get(os.U_Ativo) : null, repos.surveys.byOs(os.DocEntry),
+      checklistDaOS(os), os.U_Tecnico ? repos.technicians.get(os.U_Tecnico) : null, os.U_Ativo ? repos.assets.get(os.U_Ativo) : null, repos.surveys.byOs(os.DocEntry),
     ]);
-    return { ...os, checklistItens: itens, tecnicoNome: tec?.Name || '', ativo: at ? { Code: at.Code, Name: at.Name, U_Tipo: at.U_Tipo, U_Medidor: at.U_Medidor,
+    return { ...os, checklistItens: itens.map((i) => i.t), checklistFotos: itens.filter((i) => i.foto === 'S').map((i) => i.t), tecnicoNome: tec?.Name || '', ativo: at ? { Code: at.Code, Name: at.Name, U_Tipo: at.U_Tipo, U_Medidor: at.U_Medidor,
       U_Placa: at.U_Placa, U_Serie: at.U_Serie, U_Status: at.U_Status } : null, pesquisa: pesq[0] || null };
   }
 
@@ -533,7 +536,8 @@ export function createAfterSalesService({ repos, audit, integ, posicoes, config 
     if (geoFim) Object.assign(exec, { U_LatFim: String(geoFim.lat), U_LonFim: String(geoFim.lon) });
     const os = { ...os0, ...exec, [OS1]: exec[OS1] || os0[OS1] };
     const c0 = await cfg();
-    const itensChk = await checklistItens(os, c0);
+    const ckOS = await checklistDaOS(os, c0);
+    const itensChk = ckOS.map((i) => i.t);
     let chk = {};
     try {
       chk = JSON.parse(os.U_Checklist || '{}');
@@ -542,6 +546,7 @@ export function createAfterSalesService({ repos, audit, integ, posicoes, config 
     }
     const falta = itensChk.filter((i) => !['OK', 'NOK', 'NA'].includes(chk[i]?.r));
     if (falta.length) throw badRequest(`Checklist incompleto: ${falta.join(', ')}.`);
+    if (config) await config.exigirFotosChecklist(ckOS, JSON.parse(os.U_Fotos || '[]'));
     if (!str(os.U_Laudo, 10)) throw badRequest('Descreva o laudo / serviço executado.');
     if (!str(os.U_Respons, 100)) throw badRequest('Informe o responsável do cliente que acompanhou o serviço.');
     const valor = totalCobravel(os[OS1]);

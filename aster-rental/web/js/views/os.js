@@ -2,7 +2,7 @@
 import { $, $$, esc, brl, num, fmtD, fmtDT, UN, DOM, badge, options, toast, acao, modal, closeModal, msg, debounce, pager, confirmar, SEARCH, SETA, hoje, tiposOSLigados } from '../util.js';
 import { get, post, put, qs } from '../api.js';
 import { filtro, S } from '../state.js';
-import { padAssinatura, reduzirFoto, posicaoAtual } from '../campo.js';
+import { padAssinatura, reduzirFoto, posicaoAtual, seloFoto, fotoDoItem } from '../campo.js';
 import { imprimirOS } from '../print.js';
 
 const OS1 = 'SPS_LOS1Collection';
@@ -144,7 +144,7 @@ async function detalhe(root, id, c) {
     <div><label>Responsável do cliente</label><input data-e="respons" value="${esc(F.respons)}" ${ro}></div>
     <div><label>Documento (CPF/RG)</label><input data-e="docResp" value="${esc(F.docResp)}" ${ro}></div>
   </div>
-  <h3>Checklist${o.U_Plano ? ' do plano preventivo' : ''}</h3><table class="chk"><tbody>${o.checklistItens.map((it, i) => `<tr><td>${esc(it)}</td><td style="white-space:nowrap">
+  <h3>Checklist${o.U_Plano ? ' do plano preventivo' : ''}</h3><table class="chk"><tbody>${o.checklistItens.map((it, i) => `<tr><td>${esc(it)}${(o.checklistFotos || []).includes(it) ? seloFoto(it, F.fotos, { ativo: Boolean(exec) }) : ''}</td><td style="white-space:nowrap">
     ${['OK', 'NOK', 'NA'].map((v) => `<label><input type="radio" name="oc${i}" data-chk="${esc(it)}" value="${v}" ${F.checklist[it]?.r === v ? 'checked' : ''} ${ro}> ${{ OK: 'OK', NOK: 'Não OK', NA: 'N/A' }[v]}</label>`).join('')}</td>
     <td><input data-chko="${esc(it)}" value="${esc(F.checklist[it]?.o || '')}" placeholder="observação" ${ro}></td></tr>`).join('')}</tbody></table>
 
@@ -205,6 +205,16 @@ async function detalhe(root, id, c) {
   }, 300);
   root.onchange = async (ev) => {
     const e = ev.target;
+    if (e.dataset.fotoitem != null && e.files?.[0]) {
+      ler();
+      try {
+        await fotoDoItem(e, F.fotos, 4);
+        redesenhaLocal();
+      } catch (err) {
+        toast(err.message, 'err');
+      }
+      return;
+    }
     if (e.id === 'osFoto' && e.files?.[0]) {
       ler();
       try {

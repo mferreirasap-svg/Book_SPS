@@ -4,7 +4,7 @@ import { $, $$, esc, num, fmtD, UN, DOM, options, toast, msg, uuid, hoje, confir
 import { get, post, qs } from '../api.js';
 import { S } from '../state.js';
 import { imprimirTermo } from '../print.js';
-import { reduzirFoto } from '../campo.js';
+import { reduzirFoto, seloFoto, fotoDoItem } from '../campo.js';
 
 const LN = 'SPS_LCT1Collection';
 const COMBUST = ['', 'Vazio', '1/4', '1/2', '3/4', 'Cheio'];
@@ -53,7 +53,7 @@ export async function render(root, params, c) {
     ${F.tipo === 'SUB' ? `<div class="span2"><label>Equipamento substituto</label><select data-m="ativoNovo"><option value="">Selecione…</option>${opcoes.map((a) => `<option value="${esc(a.Code)}" ${a.Code === F.ativoNovo ? 'selected' : ''}>${esc(a.Code)} — ${esc(a.Name)}</option>`).join('')}</select></div>
       <div><label>Leitura do substituto</label><input type="number" min="0" step="0.1" data-m="leituraNovo" value="${esc(F.leituraNovo)}"></div>` : ''}
   </div>
-  ${pedeChecklist ? `<h3>Checklist <span class="sub">${esc(ck.checklist || '')}</span></h3><table class="chk"><tbody>${itens.map((it, i) => `<tr><td>${esc(it)}${pedeFoto.has(it) ? ' <span class="chip" title="Fotografe este item">foto</span>' : ''}</td><td style="white-space:nowrap">
+  ${pedeChecklist ? `<h3>Checklist <span class="sub">${esc(ck.checklist || '')}</span></h3><table class="chk"><tbody>${itens.map((it, i) => `<tr><td>${esc(it)}${pedeFoto.has(it) ? seloFoto(it, F.fotos) : ''}</td><td style="white-space:nowrap">
     ${['OK', 'NOK', 'NA'].map((o) => `<label><input type="radio" name="chk${i}" data-chk="${esc(it)}" value="${o}" ${F.checklist[it]?.r === o ? 'checked' : ''}> ${{ OK: 'OK', NOK: 'Não OK', NA: 'N/A' }[o]}</label>`).join('')}</td>
     <td><input data-chko="${esc(it)}" value="${esc(F.checklist[it]?.o || '')}" placeholder="observação"></td></tr>`).join('')}</tbody></table>` : ''}
   <div class="grid" style="margin-top:10px">
@@ -82,6 +82,15 @@ export async function render(root, params, c) {
 
   assinatura(root);
   root.onchange = async (ev) => {
+    if (ev.target.dataset.fotoitem != null && ev.target.files?.[0]) {
+      ler(root);
+      try {
+        await fotoDoItem(ev.target, F.fotos, 6);
+      } catch (e) {
+        toast(e.message, 'err');
+      }
+      return render(root, {}, ctx);
+    }
     if (ev.target.id === 'movFoto' && ev.target.files?.[0]) {
       ler(root);
       try {

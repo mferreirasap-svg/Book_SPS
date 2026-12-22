@@ -469,6 +469,7 @@ export const CFG_DEFAULTS = {
   // v6 — leituras de campo, mão de obra, conferência, veículos, oficina e localização
   LEIT_CONFERENCIA: 'S',
   LEIT_FOTO_OBRIG: 'S',
+  VIST_FOTO_OBRIG: 'N',
   ITEM_MO: 'SLOC810',
   MO_DOC_SEPARADO: 'S',
   FAT_CONFERENCIA: 'FRANQUIA',

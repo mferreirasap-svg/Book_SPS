@@ -89,6 +89,8 @@ export const PARAMETROS = [
       ajuda: 'O contrato pode forçar "sempre conferir" ou "liberar direto".' }),
   P('FAT_ALCADA_ABONO', 'LOC', 'Faturamento', 'Abono ou redução sem aprovação de gestor até', 'moeda', { min: 0 }),
   P('LEIT_CONFERENCIA', 'LEI', 'Leitura de campo', 'Leitura lançada no celular', 'opcoes', { opcoes: { S: 'Escritório confere antes de valer', N: 'Vale direto' } }),
+  P('VIST_FOTO_OBRIG', 'LOC', 'Vistoria', 'Itens do checklist marcados "pede foto"', 'opcoes', { opcoes: { N: 'Só lembrar o vistoriador', S: 'Foto obrigatória para concluir' },
+    ajuda: 'Vale para entrega, devolução, troca, ordem de serviço e retirada/devolução do varejo. A foto é identificada pela legenda com o nome do item.' }),
   P('LEIT_FOTO_OBRIG', 'LEI', 'Leitura de campo', 'Foto do mostrador', 'opcoes', { opcoes: { S: 'Obrigatória', N: 'Opcional' } }),
   P('VEI_ALERTA_DIAS', 'DOC', 'Documentação', 'Avisar obrigações de veículos com quantos dias', 'numero', { min: 1, max: 120 }),
   P('SLA_URG', 'PV', 'Prazos de atendimento (SLA)', 'Urgente', 'sla'),

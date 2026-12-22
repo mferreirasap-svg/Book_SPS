@@ -257,11 +257,13 @@ export function createRetailService({ repos, audit, config }) {
     });
   }
 
-  async function vistoria(tipoAtivo, familia, checklist) {
-    const itens = (await config.checklistPara({ uso: 'MOV', tipoAtivo, familia })).itens.map((i) => i.t);
+  async function vistoria(tipoAtivo, familia, checklist, fotos) {
+    const ck = (await config.checklistPara({ uso: 'MOV', tipoAtivo, familia })).itens;
+    const itens = ck.map((i) => i.t);
     const resp = checklist || {};
     const falta = itens.filter((i) => !['OK', 'NOK', 'NA'].includes(resp[i]?.r));
     if (falta.length) throw badRequest(`Vistoria incompleta: ${falta.join(', ')}.`);
+    await config.exigirFotosChecklist(ck, fotos);
     return JSON.stringify(Object.fromEntries(itens.map((i) => [i, { r: resp[i].r, o: str(resp[i].o, 200) }])));
   }
 
@@ -289,8 +291,8 @@ export function createRetailService({ repos, audit, config }) {
       if (c0.VAR_UPGRADE_AUTO === 'N' || !catCarro || Number(catCarro.U_Ordem) < Number(cat.U_Ordem)) throw badRequest(`O carro ${at.Code} não é da categoria ${cat.Name}.`);
     }
     const combRet = Math.max(0, Math.min(8, Number(input.combRet ?? 8)));
-    const chk = await vistoria(at.U_Tipo, at.U_Familia, input.checklist);
     const fotos = validarFotos(input.fotos, 8);
+    const chk = await vistoria(at.U_Tipo, at.U_Familia, input.checklist, fotos);
     if (input.assinatura && !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(input.assinatura)) throw badRequest('Assinatura em formato inválido.');
 
     // garantia
@@ -346,8 +348,8 @@ export function createRetailService({ repos, audit, config }) {
     if (!Number.isFinite(km) || km < Number(r.U_KmRet)) throw badRequest(`Informe o hodômetro (maior ou igual a ${r.U_KmRet}).`);
     const combDev = Math.max(0, Math.min(8, Number(input.combDev ?? 8)));
     const at = await repos.assets.get(r.U_Ativo);
-    const chk = await vistoria(at.U_Tipo, at.U_Familia, input.checklist);
     const fotos = validarFotos(input.fotos, 8);
+    const chk = await vistoria(at.U_Tipo, at.U_Familia, input.checklist, fotos);
     const avarias = (Array.isArray(input.avarias) ? input.avarias : []).map((a) => ({ descr: str(a.descr, 100), valor: round2(Number(a.valor) || 0) })).filter((a) => a.descr && a.valor > 0);
     const linha = (await V.tarifasLinhas.all()).find((l) => l.U_Tabela === r.U_Tarifa && l.U_Categoria === r.U_Categoria && l.U_Plano === r.U_Plano);
     if (!linha) throw badRequest('A tabela de preço do contrato não existe mais. Fale com o supervisor.');

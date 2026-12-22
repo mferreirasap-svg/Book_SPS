@@ -105,3 +105,19 @@ test('disponibilidade e parâmetro por loja', async () => {
   assert.equal((await admin.put('/api/config/parameters', { 'VAR_HORAS_VIRA_DIARIA@CNF': '3' })).status, 200);
   assert.equal(b1.db.sets.U_SPS_LCFG.find((r) => r.Code === 'VAR_HORAS_VIRA_DIARIA@CNF'), undefined, 'parâmetro sem valor por loja é ignorado');
 });
+
+test('foto obrigatória nos itens do checklist que pedem foto (parâmetro de vistoria)', async () => {
+  const ret = agora();
+  const base = { ativo: 'VAR-003', categoria: 'ECO', lojaRet: 'CNF', lojaDev: 'CNF', dtRet: ret, dtDevPrev: addHoras(ret, 48), cliente: { nome: 'Rui Prado', doc: '52998224725' },
+    condutores: [condutor], garantia: { forma: 'PIX' }, checklist: await okChk() };
+  const pedem = (await admin.get('/api/checklist/VEI?familia=CARRO')).body.fotos;
+  assert.ok(pedem.length > 0);
+  assert.equal((await admin.put('/api/config/parameters', { VIST_FOTO_OBRIG: 'S' })).status, 200);
+  const sem = await admin.post('/api/var/contratos', base);
+  assert.equal(sem.status, 400);
+  assert.match(sem.body.error, /Fotografe/);
+  const foto = 'data:image/png;base64,iVBORw0KGgo=';
+  const com = await admin.post('/api/var/contratos', { ...base, fotos: pedem.map((legenda) => ({ src: foto, legenda })) });
+  assert.equal(com.status, 200, JSON.stringify(com.body));
+  assert.equal((await admin.put('/api/config/parameters', { VIST_FOTO_OBRIG: 'N' })).status, 200);
+});

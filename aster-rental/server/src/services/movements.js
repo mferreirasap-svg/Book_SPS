@@ -32,11 +32,13 @@ export function createMovementService({ repos, audit, contracts, config }) {
     if (leitura != null && leitura < medAtual) throw badRequest(`Leitura menor que a última registrada (${medAtual}).`);
 
     if (['ENT', 'DEV', 'SUB'].includes(tipo)) {
-      const itens = await checklistItems(at.U_Tipo, at.U_Familia);
+      const ck = await config.checklistPara({ uso: 'MOV', tipoAtivo: at.U_Tipo, familia: at.U_Familia });
+      const itens = ck.itens.map((i) => i.t);
       const resp = input.checklist || {};
       const falta = itens.filter((i) => !['OK', 'NOK', 'NA'].includes(resp[i]?.r));
       if (falta.length) throw badRequest(`Checklist incompleto: ${falta.join(', ')}.`);
       if (!String(input.responsavel || '').trim()) throw badRequest('Informe o responsável do cliente.');
+      await config.exigirFotosChecklist(ck.itens, input.fotos);
     }
     if (input.assinatura && !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(input.assinatura)) throw badRequest('Assinatura em formato inválido.');
     if (input.assinatura && input.assinatura.length > 300000) throw badRequest('Assinatura muito grande.');

@@ -142,5 +142,15 @@ export function createConfigService({ repos, audit }) {
     return { ...(await repos.checklists.get(code)), itens: JSON.parse(rec.U_Itens) };
   }
 
-  return { ativos, invalidar, exigirModulo, catalogo, salvarModulos, salvarParametros, checklistPara, listarChecklists, salvarChecklist, USOS, TIPOS_OS };
+  /** Com VIST_FOTO_OBRIG = S, cada item "pede foto" precisa de uma foto cuja legenda seja o nome do item. */
+  async function exigirFotosChecklist(itens, fotos) {
+    const c0 = await cfg();
+    if (c0.VIST_FOTO_OBRIG !== 'S') return;
+    const norm = (s) => String(s || '').trim().toLowerCase();
+    const legendas = new Set((Array.isArray(fotos) ? fotos : []).map((f) => norm(f?.legenda)));
+    const falta = itens.filter((i) => i.foto === 'S' && !legendas.has(norm(i.t))).map((i) => i.t);
+    if (falta.length) throw badRequest(`Fotografe: ${falta.join(', ')}.`);
+  }
+
+  return { exigirFotosChecklist, ativos, invalidar, exigirModulo, catalogo, salvarModulos, salvarParametros, checklistPara, listarChecklists, salvarChecklist, USOS, TIPOS_OS };
 }

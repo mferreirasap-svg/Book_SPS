@@ -290,3 +290,5 @@ fieldset.cond legend{font-weight:600;font-size:13px;padding:0 4px}
 .cob-mini td.num{padding-left:10px;white-space:nowrap;text-align:right}
 .cob-mini .sub{font-size:12px}
 .cob-mini tr.tot td{font-weight:700;border-bottom:0;padding-top:8px}
+.chip.foto-item{cursor:pointer;color:var(--primary);border-color:var(--primary)}
+.chip.ok{background:var(--greenbg,#E6F4EA);color:#1E6B34;border-color:transparent}
