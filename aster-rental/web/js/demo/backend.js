@@ -19,6 +19,7 @@ import portalRoutes from '../../server/src/routes/portal.js';
 import campoRoutes from '../../server/src/routes/campo.js';
 import gestaoRoutes from '../../server/src/routes/gestao.js';
 import configRoutes from '../../server/src/routes/config.js';
+import varejoRoutes from '../../server/src/routes/varejo.js';
 
 const DEMO_PASSWORD = 'Demo2026senha';
 const K = { keys: 'aster-rental-demo-apikeys', pos: 'aster-rental-demo-posicoes', b1: 'aster-rental-demo-b1', users: 'aster-rental-demo-users', audit: 'aster-rental-demo-audit', session: 'aster-rental-demo-sessions', token: 'aster-rental-demo-token' };
@@ -284,7 +285,7 @@ export async function createDemoBackend() {
   const deps = { cfg, auth, audit, jobs, sl, idem, montarDemo, ...createServices({ sl, audit, jobs, posicoes }) };
 
   const { app, routes } = createRouter();
-  for (const r of [authRoutes, cadastroRoutes, operacaoRoutes, faturamentoRoutes, adminRoutes, posvendaRoutes, integracaoRoutes, portalRoutes, campoRoutes, gestaoRoutes, configRoutes]) await r(app, { deps });
+  for (const r of [authRoutes, cadastroRoutes, operacaoRoutes, faturamentoRoutes, adminRoutes, posvendaRoutes, integracaoRoutes, portalRoutes, campoRoutes, gestaoRoutes, configRoutes, varejoRoutes]) await r(app, { deps });
   app.get('/health', async () => ({ ok: true, b1Mode: 'mock', version: 'demo' }));
   const PUBLIC = new Set(['/auth/login', '/health']);
   let token = ls.get(K.token);

@@ -1,0 +1,107 @@
+// Varejo de veículos: regras de cálculo (critérios de aceite da especificação) e fluxo reserva → retirada → devolução → fechamento.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { makeApp, client } from './helpers.js';
+import { calcularLocacao, periodo } from '../src/domain/varejo/calculo.js';
+import { agora, addHoras } from '../src/lib/util.js';
+
+const TAR = { U_Plano: 'KMC', U_Diaria: 100, U_Semanal: 0, U_Mensal: 0, U_KmDia: 100, U_VlrKm: 1, U_HoraExtra: 0 };
+const P = { tolerMin: 59, horasViraDiaria: 5, horaExtraFrac: 0.2, combPrecoL: 6, combTaxa: 0, itens: {} };
+
+test('cálculo: tolerância, horas extras e diária extra', () => {
+  assert.deepEqual(periodo('2026-01-01T10:00', '2026-01-04T10:50', P), { minutos: 4370, dias: 3, horasExtras: 0 });
+  assert.equal(periodo('2026-01-01T10:00', '2026-01-04T13:00', P).horasExtras, 3);
+  const seis = periodo('2026-01-01T10:00', '2026-01-04T16:00', P);
+  assert.equal(seis.dias, 4);
+  assert.equal(seis.horasExtras, 0);
+  assert.equal(periodo('2026-01-01T10:00', '2026-01-01T12:00', P).dias, 1, 'mínimo de uma diária');
+});
+
+test('cálculo: km controlado, combustível, avaria limitada à franquia', () => {
+  const r = calcularLocacao({ ret: '2026-01-01T10:00', dev: '2026-01-04T10:00', tarifa: TAR, categoria: { Name: 'Econômico' }, params: P, km: 420, combFalta: 2, tanque: 50,
+    avarias: [{ descr: 'Para-choque', valor: 3500 }], franquia: 2000, taxaRetorno: 120,
+    adicionais: [{ Code: 'CAD', Name: 'Cadeirinha', U_Tipo: 'ACES', U_Cobranca: 'DIA', U_Valor: 60, U_Teto: 149, qtd: 1 }] });
+  const t = (tipo) => r.linhas.filter((l) => l.tipo === tipo).reduce((s, l) => s + l.total, 0);
+  assert.equal(t('DIA'), 300);
+  assert.equal(t('KM'), 120, '420 km − 300 de franquia = 120 km');
+  assert.equal(t('COMB'), 12.5 * 6, '2/8 de 50 L = 12,5 L');
+  assert.equal(t('AVA'), 2000, 'dano de 3.500 limitado à franquia de 2.000');
+  assert.equal(t('RET'), 120);
+  assert.equal(t('ADIC'), 149, '3 diárias × 60 limitado ao teto de 149');
+});
+
+let app;
+let b1;
+let admin;
+before(async () => {
+  ({ app, b1 } = await makeApp());
+  admin = client(app);
+  assert.equal((await admin.login()).status, 200);
+});
+after(() => app.close());
+
+const condutor = { nome: 'Ana Souza', doc: '123.456.789-09', dtNasc: '1990-05-10', cnh: '01234567890', cnhCat: 'B', cnhVal: '2030-01-01', cnhPrim: '2010-03-01' };
+const okChk = async (familia = 'CARRO') => Object.fromEntries((await admin.get(`/api/checklist/VEI?familia=${familia}`)).body.itens.map((i) => [i, { r: 'OK' }]));
+
+test('fluxo: reserva, retirada com garantia no cartão, devolução em outra loja e fechamento com nota e recebimento no SAP', async () => {
+  const ret = agora();
+  const dev = addHoras(ret, 72 + 2);
+  const cot = await admin.post('/api/var/cotacao', { categoria: 'ECO', lojaRet: 'CNF', lojaDev: 'SAV', dtRet: ret, dtDev: dev, plano: 'KML', adicionais: 'CADEIRINHA:1' });
+  assert.equal(cot.status, 200, JSON.stringify(cot.body));
+  assert.ok(cot.body.linhas.some((l) => l.tipo === 'PROT'), 'proteção obrigatória entra sozinha');
+  assert.ok(cot.body.linhas.some((l) => l.tipo === 'RET'), 'taxa de devolução em outra loja');
+  const res = await admin.post('/api/var/reservas', { categoria: 'ECO', lojaRet: 'CNF', lojaDev: 'SAV', dtRet: ret, dtDev: dev, plano: 'KML', nome: 'Ana Souza', fone: '31999990000' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+
+  const jovem = await admin.post('/api/var/contratos', { reserva: res.body.DocEntry, ativo: 'VAR-001', cliente: { nome: 'Ana Souza', doc: '12345678909' },
+    condutores: [{ ...condutor, dtNasc: '2007-01-01' }], garantia: { forma: 'CAR', cartao: { bandeira: 'Visa', final: '4242' } }, checklist: await okChk() });
+  assert.equal(jovem.status, 400, 'idade mínima');
+  const negado = await admin.post('/api/var/contratos', { reserva: res.body.DocEntry, ativo: 'VAR-001', cliente: { nome: 'Ana Souza', doc: '12345678909' },
+    condutores: [condutor], garantia: { forma: 'CAR', cartao: { bandeira: 'Visa', final: '0000' } }, checklist: await okChk() });
+  assert.match(negado.body.error, /negada/);
+  const r = await admin.post('/api/var/contratos', { reserva: res.body.DocEntry, ativo: 'VAR-001', cliente: { nome: 'Ana Souza', doc: '12345678909', email: 'ana@example.com' },
+    condutores: [condutor], garantia: { forma: 'CAR', cartao: { bandeira: 'Visa', final: '4242' } }, checklist: await okChk(), combRet: 8 });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.U_Status, 'ABE');
+  assert.equal(b1.db.sets.SPSLATV.find((a) => a.Code === 'VAR-001').U_Status, 'LOC');
+  assert.equal(b1.db.sets.SPSLRES.find((x) => x.DocEntry === res.body.DocEntry).U_Status, 'ATD');
+  assert.ok(b1.db.sets.BusinessPartners.some((b) => b.CardCode === 'V12345678909'), 'cliente criado no SAP');
+
+  const km = r.body.U_KmRet + 380;
+  const d = await admin.post(`/api/var/contratos/${r.body.DocEntry}/devolver`, { loja: 'SAV', dtDev: addHoras(ret, 73), km, combDev: 6, checklist: await okChk() });
+  assert.equal(d.status, 200, JSON.stringify(d.body));
+  assert.equal(d.body.U_Status, 'DEV');
+  assert.ok(d.body.SPS_LRA2Collection.some((l) => l.U_Tipo === 'HEX'), 'uma hora extra');
+  assert.ok(d.body.SPS_LRA2Collection.some((l) => l.U_Tipo === 'COMB'));
+  const car = b1.db.sets.SPSLATV.find((a) => a.Code === 'VAR-001');
+  assert.equal(car.U_Status, 'PRE');
+  assert.equal(car.U_Loja, 'SAV');
+
+  const caixa = client(app);
+  await admin.post('/api/admin/users', { login: 'balcao1', name: 'Balcão', password: 'SenhaBalcao123', profile: 'balcao' });
+  await caixa.login('balcao1', 'SenhaBalcao123');
+  assert.equal((await caixa.post(`/api/var/contratos/${r.body.DocEntry}/fechar`, { descontoPct: 15, motivo: 'cliente' })).status, 403, 'acima da alçada');
+  const f = await caixa.post(`/api/var/contratos/${r.body.DocEntry}/fechar`, { descontoPct: 5, motivo: 'Cliente frequente' });
+  assert.equal(f.status, 200, JSON.stringify(f.body));
+  assert.equal(f.body.U_Status, 'FEC');
+  assert.ok(f.body.U_DocNumB1 > 0, 'nota no SAP');
+  assert.equal(b1.db.sets.IncomingPayments.at(-1).U_SPS_RacEntry, r.body.DocEntry);
+  assert.ok(f.body.SPS_LRA3Collection.some((p) => p.U_Tipo === 'CAPT'));
+  assert.equal((await admin.post('/api/var/carros/VAR-001/liberar')).status, 200);
+  assert.equal(b1.db.sets.SPSLATV.find((a) => a.Code === 'VAR-001').U_Status, 'DIS');
+});
+
+test('disponibilidade e parâmetro por loja', async () => {
+  const d = (await admin.get('/api/var/disponibilidade?loja=CTG')).body;
+  assert.equal(d.find((x) => x.categoria === 'ECO').frota, 1);
+  const ok = await admin.put('/api/config/parameters', { 'VAR_TOLER_MIN@CNF': '120' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(b1.db.sets.U_SPS_LCFG.find((r) => r.Code === 'VAR_TOLER_MIN@CNF').U_Valor, '120');
+  const ret = agora();
+  const c1 = (await admin.post('/api/var/cotacao', { categoria: 'ECO', lojaRet: 'CNF', dtRet: ret, dtDev: addHoras(ret, 25.5) })).body;
+  assert.equal(c1.horasExtras, 0, '90 min dentro da tolerância de 120 da loja CNF');
+  const c2 = (await admin.post('/api/var/cotacao', { categoria: 'ECO', lojaRet: 'SAV', dtRet: ret, dtDev: addHoras(ret, 25.5) })).body;
+  assert.equal(c2.horasExtras, 2, 'na loja SAV vale a tolerância geral de 59 min');
+  assert.equal((await admin.put('/api/config/parameters', { 'VAR_HORAS_VIRA_DIARIA@CNF': '3' })).status, 200);
+  assert.equal(b1.db.sets.U_SPS_LCFG.find((r) => r.Code === 'VAR_HORAS_VIRA_DIARIA@CNF'), undefined, 'parâmetro sem valor por loja é ignorado');
+});

@@ -328,7 +328,7 @@ export function createIntegrationService({ repos, audit }) {
         add('Remessa', 'Utilização da NF de remessa', await naLista('utilizacoes', c0.B1_USAGE_REM), c0.B1_USAGE_REM || 'não informada', 'Integração › De-para');
         add('Remessa', 'Utilização da NF de retorno', await naLista('utilizacoes', c0.B1_USAGE_RET), c0.B1_USAGE_RET || 'não informada', 'Integração › De-para');
       }
-      const frota = ativos.filter((a) => a.U_Status !== 'BAI');
+      const frota = ativos.filter((a) => a.U_Status !== 'BAI' && a.U_Varejo !== 'S'); // carros do varejo não usam NF de remessa
       const semBem = frota.filter((a) => !a.U_ItemBem || !a.U_Serie).map((a) => a.Code);
       add('Remessa', 'Ativos com item do bem e nº de série', !semBem.length, semBem.length ? `${semBem.length} sem vínculo: ${semBem.slice(0, 6).join(', ')}${semBem.length > 6 ? '…' : ''}` : `${frota.length} ativo(s)`, 'Ativos › Editar');
       const bens = [...new Set(frota.map((a) => a.U_ItemBem).filter(Boolean))];

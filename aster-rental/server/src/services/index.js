@@ -12,6 +12,7 @@ import { createFieldService } from './campo.js';
 import { createGeoService } from './geo.js';
 import { createReadjustService } from './reajuste.js';
 import { createConfigService } from './configuracao.js';
+import { createRetailService } from './varejo.js';
 
 export function createServices({ sl, audit, jobs, posicoes }) {
   const repos = createRepos(sl);
@@ -26,5 +27,5 @@ export function createServices({ sl, audit, jobs, posicoes }) {
   const portal = createPortalService({ repos, audit, aftersales });
   const campo = createFieldService({ repos, audit });
   const geo = createGeoService({ repos, audit, aftersales, posicoes });
-  return { repos, contracts, movements, billing, operations, aftersales, integ, portal, campo, geo, readjust, config };
+  return { repos, contracts, movements, billing, operations, aftersales, integ, portal, campo, geo, readjust, config, varejo: createRetailService({ repos, audit, config }) };
 }

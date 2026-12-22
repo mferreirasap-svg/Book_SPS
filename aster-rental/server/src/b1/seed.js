@@ -1,6 +1,7 @@
 // Base de demonstração para o modo simulado (B1_MODE=mock). Datas relativas a hoje.
 import { SCHEMA, CFG_DEFAULTS, LN, GR, CH1, OS1, SCHEMA_VERSION, fieldMD } from './schema.js';
 import { hoje, addDias, compDe, agora, addHoras } from '../lib/util.js';
+import { seedVarejo } from './seed-varejo.js';
 
 export function demoSeed() {
   const h = hoje();
@@ -304,5 +305,6 @@ export function demoSeed() {
   sets.Orders = [];
   sets.Invoices = [];
 
+  seedVarejo(sets, h);
   return { sets, seq: { SPSLCTR: 3, SPSLMOV: 0, SPSLCHA: 3, SPSLOS: 5, Drafts: 0, Orders: 0, Invoices: 0, DeliveryNotes: 0, Returns: 0, StockTransfers: 0, ServiceCalls: 0, Activities: 0 } };
 }

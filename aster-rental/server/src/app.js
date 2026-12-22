@@ -27,6 +27,7 @@ import portalRoutes from './routes/portal.js';
 import campoRoutes from './routes/campo.js';
 import gestaoRoutes from './routes/gestao.js';
 import configRoutes from './routes/config.js';
+import varejoRoutes from './routes/varejo.js';
 import { createPosicoes } from './lib/posicoes.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -138,6 +139,7 @@ export async function buildApp(cfg, { b1Client, db: dbOverride } = {}) {
   await app.register(campoRoutes, { prefix: '/api', deps });
   await app.register(gestaoRoutes, { prefix: '/api', deps });
   await app.register(configRoutes, { prefix: '/api', deps });
+  await app.register(varejoRoutes, { prefix: '/api', deps });
 
   app.get('/api/health', async () => ({ ok: true, b1Mode: cfg.b1.mode, version: process.env.npm_package_version || '0.1.0' }));
 
