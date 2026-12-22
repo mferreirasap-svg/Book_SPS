@@ -56,7 +56,7 @@ test('segmento e módulos: frota desliga máquinas e pós-venda bloqueia rotas e
   assert.equal((await admin.post('/api/assets', { Code: 'EQP-9999', Name: 'Teste', U_Tipo: 'EQP' })).status, 400, 'máquinas desligadas');
   const pub = (await admin.get('/api/settings/public')).body;
   assert.deepEqual(pub.MODULOS.sort(), ['CART', 'DOC', 'LOC', 'MUL', 'VEI']);
-  assert.equal((await admin.put('/api/config/modules', { segmento: 'VAR' })).status, 400, 'varejo ainda não disponível');
+  assert.equal((await admin.put('/api/config/modules', { segmento: 'XYZ' })).status, 400, 'segmento inexistente');
   assert.equal((await admin.put('/api/config/modules', { segmento: 'MISTA' })).status, 200);
   assert.equal((await admin.get('/api/tickets')).status, 200);
 });

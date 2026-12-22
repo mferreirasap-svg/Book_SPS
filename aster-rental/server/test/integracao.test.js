@@ -37,7 +37,7 @@ test('estrutura: base vazia lista tudo o que falta; depois da instalação não 
   const sl = new MockServiceLayer({ seed: () => ({ sets: {}, seq: {} }) });
   const integ = createIntegrationService({ repos: createRepos(sl), audit: { record() {} } });
   const antes = await integ.estrutura();
-  assert.ok(antes.tabelas.length >= 20 && antes.objetos.length === 6);
+  assert.ok(antes.tabelas.length >= 20 && antes.objetos.length === 8);
   assert.ok(antes.campos.some((c) => c.startsWith('OSCL.U_SPS_ChaEntry')));
   assert.ok(antes.campos.some((c) => c.startsWith('OWTR.U_SPS_MovEntry')));
   await installStructures(sl);

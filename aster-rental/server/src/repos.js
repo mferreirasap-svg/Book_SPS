@@ -256,6 +256,23 @@ export function createRepos(sl) {
     ...udt(SET.CHK),
     all: () => sl.getAll(query(SET.CHK, { orderby: 'Name asc' })),
   };
+  /* ---- v9: varejo de veículos ---- */
+  const docVarejo = (set) => ({
+    all: (filter) => sl.getAll(query(set, { filter, orderby: 'DocEntry desc' })),
+    get: (id) => getOrNull(`${set}(${Number(id)})`),
+    create: (rec) => sl.request('POST', set, { ...rec, U_Versao: 0 }),
+    update: async (id, patch, version, { replaceLines = false } = {}) => {
+      const cur = await getOrNull(`${set}(${Number(id)})`);
+      if (!cur) throw notFound('Registro');
+      await patchVersioned(`${set}(${Number(id)})`, cur, patch, version, replaceLines ? { 'B1S-ReplaceCollectionsOnPatch': 'true' } : {});
+      return getOrNull(`${set}(${Number(id)})`);
+    },
+  });
+  const udtAll = (set) => ({ ...udt(set), remove: (code) => sl.request('DELETE', `${set}${key(code)}`) });
+  const varejo = {
+    lojas: udtAll(SET.LOJ), categorias: udtAll(SET.CAT), tarifas: udtAll(SET.TAR), tarifasLinhas: udtAll(SET.TA1), adicionais: udtAll(SET.ADI),
+    taxas: udtAll(SET.TRL), reservas: docVarejo(SET.RES), contratos: docVarejo(SET.RAC),
+  };
   const pendings = {
     ...udt(SET.PEN),
     list: ({ ctr, status } = {}) => sl.getAll(query(SET.PEN, { filter: and(ctr && eq('U_CtrEntry', Number(ctr)), status && eq('U_Status', status)), orderby: 'U_CompOrig asc' })),
@@ -265,5 +282,5 @@ export function createRepos(sl) {
   const period = (from, to) => and(ge('U_Data', from), le('U_Data', to));
 
   return { sl, assets, families, rules, contracts, movements, readings, offPeriods, installments, fines, settings, partners, items, period,
-    tickets, orders, technicians, plans, surveys, operators, appointments, adjustments, vehicleDocs, calendar, indices, readjusts, pendings, checklists };
+    tickets, orders, technicians, plans, surveys, operators, appointments, adjustments, vehicleDocs, calendar, indices, readjusts, pendings, checklists, varejo };
 }

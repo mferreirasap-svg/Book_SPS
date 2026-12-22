@@ -2,7 +2,7 @@
 // Usada em desenvolvimento, demonstração e testes automatizados. Nunca em produção.
 import { B1Error } from './errors.js';
 
-const DOC_SETS = new Set(['SPSLCTR', 'SPSLMOV', 'SPSLCHA', 'SPSLOS', 'Drafts', 'Orders', 'Invoices', 'Quotations', 'DeliveryNotes', 'Returns', 'StockTransfers',
+const DOC_SETS = new Set(['SPSLCTR', 'SPSLMOV', 'SPSLCHA', 'SPSLOS', 'SPSLRES', 'SPSLRAC', 'IncomingPayments', 'Drafts', 'Orders', 'Invoices', 'Quotations', 'DeliveryNotes', 'Returns', 'StockTransfers',
   'InventoryGenExits', 'PurchaseOrders', 'PurchaseInvoices']);
 const KEYS = {
   UserTablesMD: 'TableName', UserObjectsMD: 'Code', BusinessPartners: 'CardCode', Items: 'ItemCode', BusinessPlaces: 'BPLID',
@@ -18,7 +18,7 @@ const LINE_COLL = { DeliveryNotes: 'DocumentLines', Returns: 'DocumentLines', Dr
 /** Regras mínimas que o B1 real aplica e que a integração precisa respeitar (item, nº de série, cliente, documento base). */
 function validarNativo(db, set, rec) {
   const has = (s, k, v) => (db.sets[s] || []).some((r) => r[k] == v);
-  if (['DeliveryNotes', 'Returns', 'StockTransfers', 'Drafts', 'Orders', 'Invoices', 'ServiceCalls', 'PurchaseOrders', 'PurchaseInvoices'].includes(set)) {
+  if (['DeliveryNotes', 'Returns', 'StockTransfers', 'Drafts', 'Orders', 'Invoices', 'ServiceCalls', 'PurchaseOrders', 'PurchaseInvoices', 'IncomingPayments'].includes(set)) {
     const card = rec.CardCode || rec.CustomerCode;
     if (card && !has('BusinessPartners', 'CardCode', card)) fail(400, `Invalid BP code '${card}' (-10)`, -10);
   }

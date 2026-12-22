@@ -36,6 +36,8 @@ export function createConfigService({ repos, audit }) {
     return {
       segmento: c0.SEGMENTO || 'MISTA', modulos: [...set], catalogoModulos: MODULOS, segmentos: SEGMENTOS,
       parametros: PARAMETROS.filter((p) => p.tela !== 'b1').map((p) => ({ ...p, valor: c0[p.k] ?? '', padrao: CFG_DEFAULTS[p.k] ?? '' })),
+      // valores por loja (NOME@LOJA) dos parâmetros que aceitam
+      porLoja: Object.fromEntries(Object.entries(c0).filter(([k, v]) => k.includes('@') && v !== '')),
       // módulo de cada campo do de-para com o SAP (a tela de integração esconde os de módulos desligados)
       moduloB1: Object.fromEntries(PARAMETROS.filter((p) => p.tela === 'b1').map((p) => [p.k, p.mod])),
     };
@@ -66,8 +68,13 @@ export function createConfigService({ repos, audit }) {
         novos[k] = String(v ?? '').slice(0, 4000);
         continue;
       }
-      const d = defs[k];
-      if (!d) continue;
+      const [base, loja] = k.split('@');
+      const d = defs[base];
+      if (!d || (loja && (!d.porLoja || !/^[A-Z0-9-]{1,20}$/.test(loja)))) continue;
+      if (loja && (v === '' || v == null)) {
+        novos[k] = ''; // vazio = volta a usar o valor geral
+        continue;
+      }
       try {
         novos[k] = normalizarParametro(d, v);
       } catch (e) {

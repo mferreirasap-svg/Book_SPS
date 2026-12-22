@@ -1,7 +1,7 @@
 // Estruturas do Áster Rental no SAP B1: tabelas (UDT), campos (UDF) e objetos (UDO).
 // O instalador cria tudo pela Service Layer. Ao mudar algo aqui, incremente SCHEMA_VERSION.
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 export const SET = {
   ATV: 'SPSLATV',
@@ -30,7 +30,19 @@ export const SET = {
   REJ: 'U_SPS_LREJ',
   PEN: 'U_SPS_LPEN',
   CHK: 'U_SPS_LCHK',
+  LOJ: 'U_SPS_LLOJ',
+  CAT: 'U_SPS_LCAT',
+  TAR: 'U_SPS_LTAR',
+  TA1: 'U_SPS_LTA1',
+  ADI: 'U_SPS_LADI',
+  TRL: 'U_SPS_LTRL',
+  RES: 'SPSLRES',
+  RAC: 'SPSLRAC',
 };
+export const RE1 = 'SPS_LRE1Collection'; // adicionais da reserva
+export const RA1 = 'SPS_LRA1Collection'; // condutores do contrato de varejo
+export const RA2 = 'SPS_LRA2Collection'; // cobranças
+export const RA3 = 'SPS_LRA3Collection'; // pagamentos
 export const LN = 'SPS_LCT1Collection'; // itens do contrato
 export const GR = 'SPS_LCT2Collection'; // grupos de cobrança agrupada
 export const CH1 = 'SPS_LCH1Collection'; // interações do chamado
@@ -337,6 +349,66 @@ SCHEMA.fields['@SPS_LCHK'] = [F('Uso', 'A', 'Onde é usado', { size: 3, vv: { MO
   F('TipoAtivo', 'A', 'Tipo de ativo (vazio = todos)', { size: 3 }), F('Familia', 'A', 'Família (vazio = todas)', { size: 50 }),
   F('TipoOS', 'A', 'Tipo de OS (vazio = todos)', { size: 3 }), F('Itens', 'T', 'Itens (JSON)'), F('Ativo', 'A', 'Ativo', { size: 1, vv: { S: 'Sim', N: 'Não' }, def: 'S' })];
 
+/* ---- Versão 9: varejo de veículos (ver docs/proximas-etapas/04-especificacao-varejo-veiculos.md) ---- */
+{
+  const SN = { S: 'Sim', N: 'Não' };
+  for (const [TableName, TableDescription, TableType] of [['SPS_LLOJ', 'Varejo - Lojas', 'bott_NoObject'], ['SPS_LCAT', 'Varejo - Categorias', 'bott_NoObject'],
+    ['SPS_LTAR', 'Varejo - Tarifário', 'bott_NoObject'], ['SPS_LTA1', 'Varejo - Tarifas por categoria', 'bott_NoObject'], ['SPS_LADI', 'Varejo - Adicionais', 'bott_NoObject'],
+    ['SPS_LTRL', 'Varejo - Devolução entre lojas', 'bott_NoObject'], ['SPS_LRES', 'Varejo - Reservas', 'bott_Document'], ['SPS_LRE1', 'Varejo - Adicionais da reserva', 'bott_DocumentLines'],
+    ['SPS_LRAC', 'Varejo - Contratos', 'bott_Document'], ['SPS_LRA1', 'Varejo - Condutores', 'bott_DocumentLines'], ['SPS_LRA2', 'Varejo - Cobranças', 'bott_DocumentLines'],
+    ['SPS_LRA3', 'Varejo - Pagamentos', 'bott_DocumentLines']]) SCHEMA.tables.push({ TableName, TableDescription, TableType });
+  Object.assign(SCHEMA.fields, {
+    '@SPS_LLOJ': [F('Filial', 'N', 'Filial (BPLId)'), F('Deposito', 'A', 'Depósito', { size: 8 }), F('Endereco', 'A', 'Endereço', { size: 150 }), F('Cidade', 'A', 'Cidade', { size: 50 }),
+      F('UF', 'A', 'UF', { size: 2 }), F('Fone', 'A', 'Telefone', { size: 30 }), F('Horario', 'A', 'Horário', { size: 100 }), F('Aeroporto', 'A', 'Aeroporto', { size: 1, vv: SN }),
+      F('AceitaDev', 'A', 'Recebe devolução de outras lojas', { size: 1, vv: SN, def: 'S' }), F('Ativa', 'A', 'Ativa', { size: 1, vv: SN, def: 'S' })],
+    '@SPS_LCAT': [F('Acriss', 'A', 'ACRISS', { size: 4 }), F('Exemplo', 'A', 'Modelos de exemplo', { size: 100 }), F('Passag', 'N', 'Passageiros'), F('Malas', 'N', 'Malas'),
+      F('Cambio', 'A', 'Câmbio', { size: 1, vv: { M: 'Manual', A: 'Automático' } }), F('ArCond', 'A', 'Ar-condicionado', { size: 1, vv: SN }), F('IdadeMin', 'N', 'Idade mínima'),
+      F('HabMin', 'N', 'Anos de habilitação'), F('Ordem', 'N', 'Ordem (upgrade)'), F('Garantia', 'S', 'Garantia padrão'), F('ItemDiaria', 'A', 'Item da diária', { size: 50 }),
+      F('Ativa', 'A', 'Ativa', { size: 1, vv: SN, def: 'S' })],
+    '@SPS_LTAR': [F('Canal', 'A', 'Canal', { size: 3 }), F('Loja', 'A', 'Loja', { size: 20 }), F('CardCode', 'A', 'Acordo corporativo', { size: 15 }), F('VigIni', 'D', 'Vigência início'),
+      F('VigFim', 'D', 'Vigência fim'), F('Prioridade', 'N', 'Prioridade'), F('Ativa', 'A', 'Ativa', { size: 1, vv: SN, def: 'S' })],
+    '@SPS_LTA1': [F('Tabela', 'A', 'Tabela', { size: 30 }), F('Categoria', 'A', 'Categoria', { size: 20 }), F('Plano', 'A', 'Plano de km', { size: 3, vv: { KML: 'Km livre', KMC: 'Km controlado' } }),
+      F('Diaria', 'P', 'Diária'), F('Semanal', 'P', 'Diária a partir de 7 dias'), F('Mensal', 'P', 'Diária a partir de 30 dias'), F('KmDia', 'M', 'Km por diária'), F('VlrKm', 'P', 'Valor do km excedente'),
+      F('HoraExtra', 'P', 'Hora extra')],
+    '@SPS_LADI': [F('Tipo', 'A', 'Tipo', { size: 4 }), F('Cobranca', 'A', 'Cobrança', { size: 3 }), F('Valor', 'P', 'Valor'), F('Teto', 'P', 'Teto por locação'), F('Franquia', 'S', 'Franquia (proteção)'),
+      F('Obrig', 'A', 'Obrigatório', { size: 1, vv: SN }), F('ItemCode', 'A', 'Item de faturamento', { size: 50 }), F('Ativo', 'A', 'Ativo', { size: 1, vv: SN, def: 'S' })],
+    '@SPS_LTRL': [F('LojaOrig', 'A', 'Loja de retirada', { size: 20 }), F('LojaDest', 'A', 'Loja de devolução', { size: 20 }), F('Valor', 'P', 'Taxa'), F('Permitido', 'A', 'Permitido', { size: 1, vv: SN, def: 'S' })],
+    '@SPS_LRES': [F('CardCode', 'A', 'Cliente', { size: 15 }), F('Nome', 'A', 'Nome', { size: 100 }), F('Doc', 'A', 'CPF/CNPJ', { size: 20 }), F('Email', 'A', 'E-mail', { size: 100 }),
+      F('Fone', 'A', 'Telefone', { size: 30 }), F('Canal', 'A', 'Canal', { size: 3 }), F('Categoria', 'A', 'Categoria', { size: 20 }), F('LojaRet', 'A', 'Loja de retirada', { size: 20 }),
+      F('DtRet', 'A', 'Retirada', { size: 16 }), F('LojaDev', 'A', 'Loja de devolução', { size: 20 }), F('DtDev', 'A', 'Devolução', { size: 16 }), F('Tarifa', 'A', 'Tabela', { size: 30 }),
+      F('Plano', 'A', 'Plano de km', { size: 3 }), F('ValorPrev', 'S', 'Valor previsto'), F('Status', 'A', 'Situação', { size: 3 }), F('RacEntry', 'N', 'Contrato'), F('Obs', 'A', 'Observação', { size: 254 }),
+      F('Versao', 'N', 'Versão')],
+    '@SPS_LRE1': [F('Adicional', 'A', 'Adicional', { size: 30 }), F('Qtd', 'N', 'Quantidade')],
+    '@SPS_LRAC': [F('ResEntry', 'N', 'Reserva'), F('CardCode', 'A', 'Cliente', { size: 15 }), F('CardName', 'A', 'Nome', { size: 100 }), F('Canal', 'A', 'Canal', { size: 3 }),
+      F('LojaRet', 'A', 'Loja de retirada', { size: 20 }), F('DtRet', 'A', 'Retirada', { size: 16 }), F('LojaDevPrev', 'A', 'Devolução prevista (loja)', { size: 20 }),
+      F('DtDevPrev', 'A', 'Devolução prevista', { size: 16 }), F('LojaDev', 'A', 'Loja de devolução', { size: 20 }), F('DtDev', 'A', 'Devolução', { size: 16 }),
+      F('Categoria', 'A', 'Categoria reservada', { size: 20 }), F('CatCarro', 'A', 'Categoria do carro entregue', { size: 20 }), F('Ativo', 'A', 'Carro', { size: 50 }), F('Placa', 'A', 'Placa', { size: 10 }),
+      F('KmRet', 'M', 'Km na retirada'), F('KmDev', 'M', 'Km na devolução'), F('CombRet', 'N', 'Combustível na retirada (oitavos)'), F('CombDev', 'N', 'Combustível na devolução (oitavos)'),
+      F('Tarifa', 'A', 'Tabela', { size: 30 }), F('Plano', 'A', 'Plano de km', { size: 3 }), F('Adicionais', 'A', 'Adicionais (código:qtd;...)', { size: 254 }),
+      F('Garantia', 'A', 'Garantia', { size: 3 }), F('GarValor', 'S', 'Valor da garantia'), F('PreAutId', 'A', 'Pré-autorização', { size: 60 }), F('PreAutSt', 'A', 'Situação da pré-autorização', { size: 3 }),
+      F('ChkRet', 'T', 'Vistoria de retirada (JSON)'), F('ChkDev', 'T', 'Vistoria de devolução (JSON)'), F('FotosRet', 'T', 'Fotos da retirada'), F('FotosDev', 'T', 'Fotos da devolução'),
+      F('Total', 'S', 'Total'), F('Desconto', 'S', 'Desconto'), F('Pago', 'S', 'Pago'), F('DocType', 'A', 'Documento', { size: 3 }), F('DocEntryB1', 'N', 'Documento no SAP'), F('DocNumB1', 'N', 'Número no SAP'),
+      F('Assinatura', 'T', 'Assinatura'), F('Status', 'A', 'Situação', { size: 3 }), F('Obs', 'A', 'Observação', { size: 254 }), F('Versao', 'N', 'Versão')],
+    '@SPS_LRA1': [F('Nome', 'A', 'Nome', { size: 100 }), F('Doc', 'A', 'CPF', { size: 20 }), F('DtNasc', 'D', 'Nascimento'), F('CNH', 'A', 'CNH', { size: 20 }), F('CnhCat', 'A', 'Categoria', { size: 2 }),
+      F('CnhVal', 'D', 'Validade da CNH'), F('CnhPrim', 'D', 'Primeira habilitação'), F('Principal', 'A', 'Principal', { size: 1, vv: SN })],
+    '@SPS_LRA2': [F('Tipo', 'A', 'Tipo', { size: 4 }), F('Descr', 'A', 'Descrição', { size: 150 }), F('Qtd', 'M', 'Quantidade'), F('Preco', 'P', 'Preço'), F('Total', 'S', 'Total'),
+      F('ItemCode', 'A', 'Item', { size: 50 }), F('Memoria', 'T', 'Memória de cálculo')],
+    '@SPS_LRA3': [F('Data', 'A', 'Data e hora', { size: 16 }), F('Forma', 'A', 'Forma', { size: 3 }), F('Tipo', 'A', 'Movimento', { size: 6 }), F('Valor', 'S', 'Valor'),
+      F('TransId', 'A', 'Transação no gateway', { size: 60 }), F('Status', 'A', 'Situação', { size: 3 }), F('DocB1', 'N', 'Recebimento no SAP')],
+  });
+  SCHEMA.fields['@SPS_LATV'].push(F('CatVar', 'A', 'Categoria de varejo', { size: 20 }), F('Loja', 'A', 'Loja', { size: 20 }), F('Tanque', 'M', 'Tanque (litros)'),
+    F('Varejo', 'A', 'Disponível no varejo', { size: 1, vv: SN }), F('RacAtual', 'N', 'Contrato de varejo atual'));
+  (SCHEMA.fields.OINV ||= []).push(F('SPS_RacEntry', 'N', 'Contrato de varejo (Áster)'));
+  (SCHEMA.fields.ORCT ||= []).push(F('SPS_RacEntry', 'N', 'Contrato de varejo (Áster)'), F('SPS_TransId', 'A', 'Transação no gateway', { size: 60 }));
+  (SCHEMA.fields.OCRD ||= []).push(F('SPS_Varejo', 'A', 'Cliente do varejo', { size: 1, vv: SN }), F('SPS_DtNasc', 'D', 'Data de nascimento'));
+  SCHEMA.udos.push(
+    { Code: 'SPSLRES', Name: 'Varejo - Reservas', TableName: 'SPS_LRES', ObjectType: 'boud_Document', CanFind: 'tYES', CanCancel: 'tYES', CanLog: 'tYES', ManageSeries: 'tYES',
+      UserObjectMD_ChildTables: [{ TableName: 'SPS_LRE1', ObjectName: 'SPS_LRE1' }], UserObjectMD_FindColumns: [{ ColumnAlias: 'U_Nome' }, { ColumnAlias: 'U_Doc' }] },
+    { Code: 'SPSLRAC', Name: 'Varejo - Contratos', TableName: 'SPS_LRAC', ObjectType: 'boud_Document', CanFind: 'tYES', CanCancel: 'tYES', CanLog: 'tYES', ManageSeries: 'tYES',
+      UserObjectMD_ChildTables: [{ TableName: 'SPS_LRA1', ObjectName: 'SPS_LRA1' }, { TableName: 'SPS_LRA2', ObjectName: 'SPS_LRA2' }, { TableName: 'SPS_LRA3', ObjectName: 'SPS_LRA3' }],
+      UserObjectMD_FindColumns: [{ ColumnAlias: 'U_CardName' }, { ColumnAlias: 'U_Placa' }] });
+}
+
 const FTYPE = { A: ['db_Alpha', 'st_None'], N: ['db_Numeric', 'st_None'], D: ['db_Date', 'st_None'], P: ['db_Float', 'st_Price'],
   Q: ['db_Float', 'st_Quantity'], M: ['db_Float', 'st_Measurement'], S: ['db_Float', 'st_Sum'], T: ['db_Memo', 'st_None'] };
 
@@ -421,5 +493,27 @@ export const CFG_DEFAULTS = {
   // v8 — produto por cliente: segmento e módulos ligados (vazio = todos)
   SEGMENTO: 'MISTA',
   MODULOS: '',
+  // v9 — varejo de veículos (os marcados por loja aceitam valor próprio: NOME@LOJA)
+  VAR_GATEWAY: 'SIMULADO',
+  VAR_TOLER_MIN: '59',
+  VAR_HORAS_VIRA_DIARIA: '5',
+  VAR_HORA_EXTRA_FRAC: '0.2',
+  VAR_IDADE_MIN: '21',
+  VAR_HAB_MIN_ANOS: '2',
+  VAR_GARANTIA_FORMAS: 'CAR;PIX',
+  VAR_COMB_PRECO_L: '6.5',
+  VAR_COMB_TAXA: '30',
+  VAR_DEV_OUTRA_LOJA: 'S',
+  VAR_OVERBOOKING_PCT: '0',
+  VAR_UPGRADE_AUTO: 'S',
+  VAR_DESC_ALCADA: '10',
+  VAR_DOC_B1: 'FAT',
+  VAR_ITEM_KM: 'SLOCV-KM',
+  VAR_ITEM_HEX: 'SLOCV-HEX',
+  VAR_ITEM_COMB: 'SLOCV-COMB',
+  VAR_ITEM_RET: 'SLOCV-RET',
+  VAR_ITEM_AVA: 'SLOCV-AVA',
+  VAR_CARTAO_B1: '1',
+  VAR_CONTA_PIX: '',
   SCHEMA_VERSION: '0',
 };

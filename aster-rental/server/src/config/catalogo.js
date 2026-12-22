@@ -17,6 +17,7 @@ export const MODULOS = [
   { id: 'MAN', nome: 'Manutenção da frota (oficina)', desc: 'OS interna, baixa de peças, serviços de terceiros, custos e disponibilidade.' },
   { id: 'GEO', nome: 'Mapa da equipe', desc: 'Posição do técnico no início e fim da OS, rota do dia (LGPD).', requer: ['PV'] },
   { id: 'API', nome: 'Integrações por API', desc: 'Chaves de acesso para Salesforce, telemetria, site e BI.' },
+  { id: 'VAR', nome: 'Varejo de veículos', desc: 'Lojas, categorias, tarifário, reservas, balcão (retirada e devolução) e fechamento com cartão ou PIX.', requer: ['VEI'] },
 ];
 export const MODULO_IDS = MODULOS.map((m) => m.id);
 
@@ -30,7 +31,8 @@ export const SEGMENTOS = [
     padroes: { FAT_CONFERENCIA: 'FRANQUIA' } },
   { id: 'MISTA', nome: 'Locadora de máquinas e veículos', desc: 'Atende os dois públicos, no mesmo contrato ou em contratos separados.',
     modulos: MODULO_IDS, padroes: {} },
-  { id: 'VAR', nome: 'Locadora de veículos (varejo)', desc: 'Balcão, reservas por categoria, caução no cartão. Em especificação.', emBreve: true, modulos: [], padroes: {} },
+  { id: 'VAR', nome: 'Locadora de veículos (varejo)', desc: 'Lojas e balcão, reservas por categoria, garantia no cartão ou PIX, devolução em outra loja.',
+    modulos: ['LOC', 'VEI', 'VAR', 'MUL', 'DOC', 'MAN', 'API'], padroes: {} },
 ];
 
 /** Módulos ativos a partir do parâmetro MODULOS (lista separada por ;). Vazio = todos (base antiga). */
@@ -68,6 +70,7 @@ const ROTAS = [
   [/^\/maintenance/, ['MAN']],
   [/^\/geo/, ['GEO']],
   [/^\/integration\/api|^\/admin\/api-keys/, ['API']],
+  [/^\/var\//, ['VAR']],
 ];
 export function modulosDaRota(path) {
   const p = path.replace(/^\/api/, '').split('?')[0];
@@ -104,6 +107,21 @@ export const PARAMETROS = [
   P('GEO_BASE', 'GEO', 'Localização (LGPD)', 'Base / pátio (latitude,longitude)', 'coord'),
   P('REAJ_AUTO', 'CART', 'Reajuste', 'Reajuste vencido', 'opcoes', { opcoes: { N: 'Avisar no painel de reajustes', S: 'Aplicar sozinho ao faturar' } }),
   P('REAJ_AVISO_DIAS', 'CART', 'Reajuste', 'Avisar reajuste com quantos dias', 'numero', { min: 0, max: 120 }),
+  // varejo de veículos — porLoja: a loja pode ter valor próprio (NOME@LOJA)
+  P('VAR_GATEWAY', 'VAR', 'Pagamento', 'Gateway de pagamento (cartão e PIX)', 'opcoes', { opcoes: { SIMULADO: 'Simulado (demonstração)', AINDEF: 'A definir com a locadora' },
+    ajuda: 'O adaptador do adquirente escolhido entra aqui; até lá, a garantia e o pagamento são simulados.' }),
+  P('VAR_GARANTIA_FORMAS', 'VAR', 'Pagamento', 'Formas de garantia aceitas', 'opcoes', { porLoja: true, opcoes: { 'CAR;PIX': 'Cartão (pré-autorização) ou PIX', CAR: 'Só cartão', PIX: 'Só PIX' } }),
+  P('VAR_DESC_ALCADA', 'VAR', 'Pagamento', 'Desconto que o balcão dá sem supervisor (%)', 'numero', { porLoja: true, min: 0, max: 100 }),
+  P('VAR_TOLER_MIN', 'VAR', 'Tempo e quilometragem', 'Tolerância na devolução (minutos)', 'numero', { porLoja: true, min: 0, max: 240 }),
+  P('VAR_HORAS_VIRA_DIARIA', 'VAR', 'Tempo e quilometragem', 'Horas extras a partir das quais cobra mais uma diária', 'numero', { min: 1, max: 23 }),
+  P('VAR_HORA_EXTRA_FRAC', 'VAR', 'Tempo e quilometragem', 'Hora extra como fração da diária (quando a tarifa não define)', 'numero', { min: 0, max: 1 }),
+  P('VAR_IDADE_MIN', 'VAR', 'Condutor', 'Idade mínima do condutor', 'numero', { min: 18, max: 30, ajuda: 'A categoria pode exigir mais.' }),
+  P('VAR_HAB_MIN_ANOS', 'VAR', 'Condutor', 'Tempo mínimo de habilitação (anos)', 'numero', { min: 0, max: 10, ajuda: 'A categoria pode exigir mais.' }),
+  P('VAR_COMB_PRECO_L', 'VAR', 'Combustível', 'Preço do litro no reabastecimento', 'moeda', { porLoja: true, min: 0 }),
+  P('VAR_COMB_TAXA', 'VAR', 'Combustível', 'Taxa de serviço de reabastecimento', 'moeda', { porLoja: true, min: 0 }),
+  P('VAR_DEV_OUTRA_LOJA', 'VAR', 'Lojas', 'Devolução em outra loja', 'opcoes', { opcoes: { S: 'Permitida (taxa da tabela entre lojas)', N: 'Não permitida' } }),
+  P('VAR_OVERBOOKING_PCT', 'VAR', 'Reservas', 'Reservas acima da frota disponível (%)', 'numero', { porLoja: true, min: 0, max: 50 }),
+  P('VAR_UPGRADE_AUTO', 'VAR', 'Reservas', 'Sem carro na categoria reservada', 'opcoes', { opcoes: { S: 'Entregar categoria acima sem custo', N: 'Não permitir' } }),
   // listas de apoio
   P('EQUIPES', 'LOC', 'Gestão do contrato', 'Equipes técnicas', 'lista', { tela: 'lista', ajuda: 'Responsáveis por contratos, chamados e OS; usadas nos filtros.' }),
   P('REGIOES', 'LOC', 'Gestão do contrato', 'Regiões', 'lista', { tela: 'lista', ajuda: 'Regiões de atendimento; usadas nos filtros.' }),
@@ -114,7 +132,8 @@ for (const [k, mod] of [['ITEM_MULTA', 'MUL'], ['USAGE', 'LOC'], ['ITEM_SERVICO'
   ['VEI_CONTA', 'DOC'], ['OFI_DEP_PECAS', 'MAN'], ['OFI_DIM', 'MAN'], ['B1_FILIAL', 'LOC'], ['B1_SERIE_LOC', 'LOC'], ['B1_SERIE_SRV', 'PV'], ['B1_SERIE_REM', 'LOC'],
   ['B1_SERIE_RET', 'LOC'], ['B1_USAGE_SRV', 'PV'], ['B1_USAGE_REM', 'LOC'], ['B1_USAGE_RET', 'LOC'], ['B1_FORMA_PGTO', 'LOC'], ['B1_COND_PGTO', 'LOC'],
   ['B1_VENDEDOR', 'LOC'], ['B1_REMESSA', 'LOC'], ['B1_DEP_PATIO', 'LOC'], ['B1_DEP_LOCACAO', 'LOC'], ['PV_SERVICECALL', 'PV'], ['PV_CALL_TIPO', 'PV'],
-  ['PV_CALL_ORIGEM', 'PV'], ['PV_CALL_PROBLEMA', 'PV'], ['PV_ATIVIDADE', 'PV'], ['PV_ATV_TIPO', 'PV']]) {
+  ['PV_CALL_ORIGEM', 'PV'], ['PV_CALL_PROBLEMA', 'PV'], ['PV_ATIVIDADE', 'PV'], ['PV_ATV_TIPO', 'PV'], ['VAR_DOC_B1', 'VAR'], ['VAR_ITEM_KM', 'VAR'],
+  ['VAR_ITEM_HEX', 'VAR'], ['VAR_ITEM_COMB', 'VAR'], ['VAR_ITEM_RET', 'VAR'], ['VAR_ITEM_AVA', 'VAR'], ['VAR_CARTAO_B1', 'VAR'], ['VAR_CONTA_PIX', 'VAR']]) {
   PARAMETROS.push({ k, mod, grupo: 'SAP B1', rotulo: k, tipo: 'b1', tela: 'b1' });
 }
 // Antigos (checklists em texto): continuam aceitos só como reserva quando não há checklist cadastrado.
