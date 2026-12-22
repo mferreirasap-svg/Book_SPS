@@ -5,12 +5,12 @@ import { createServices } from '../services/index.js';
 import { PERMISSIONS } from '../auth/permissions.js';
 import { SET, LN, CH1 } from './schema.js';
 import { hoje, addDias, compDe, addHoras } from '../lib/util.js';
-import { montarV6, montarV7 } from './apresentacao-v6.js';
+import { montarV6, montarV7, montarV9 } from './apresentacao-v6.js';
 
 const req = { user: { login: 'implantacao', name: 'Implantação', perms: Object.keys(PERMISSIONS), branches: [] }, id: 'apresentacao', ip: '' };
 
 // Aumente a cada mudança nos dados de apresentação: a base guardada de uma versão anterior é recriada ao abrir.
-export const VERSAO_APRESENTACAO = '6';
+export const VERSAO_APRESENTACAO = '7';
 
 /** Base guardada é de outra versão (ou não é de apresentação)? Então volta à semente e monta de novo. */
 export async function garantirApresentacao(sl, opts = {}) {
@@ -298,6 +298,7 @@ export async function montarApresentacao(sl, { posicoes } = {}) {
   /* ---------- pedidos da Macromaq (versão 6) ---------- */
   await montarV6({ S, sl, repos, req, h, D, tenta, posicoes });
   await montarV7({ S, sl, repos, req, h, D, tenta });
+  await montarV9({ S, h, tenta });
 
   const marca = { Code: 'APRESENTACAO', Name: 'APRESENTACAO', U_Valor: VERSAO_APRESENTACAO };
   if ((sl.db.sets.U_SPS_LCFG || []).some((r) => r.Code === 'APRESENTACAO')) await sl.request('PATCH', `${SET.CFG}('APRESENTACAO')`, { U_Valor: VERSAO_APRESENTACAO });

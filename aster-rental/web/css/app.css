@@ -285,3 +285,8 @@ fieldset.cond legend{font-weight:600;font-size:13px;padding:0 4px}
 .b-PRE{background:var(--amberbg);color:#8A4B08}
 .param-loja{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 @media(max-width:900px){.ret-grid{grid-template-columns:1fr}.ret-resumo{position:static}}
+.cob-mini{width:100%;border-collapse:collapse;font-size:13px}
+.cob-mini td{padding:6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.cob-mini td.num{padding-left:10px;white-space:nowrap;text-align:right}
+.cob-mini .sub{font-size:12px}
+.cob-mini tr.tot td{font-weight:700;border-bottom:0;padding-top:8px}

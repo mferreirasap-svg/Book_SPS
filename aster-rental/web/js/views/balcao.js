@@ -23,7 +23,7 @@ export async function render(root, _p, c) {
     <div class="kpi"><div class="l">Pátio</div><div class="v">${conta('DIS')}</div><div class="sub">${conta('PRE')} em preparação · ${conta('LOC')} alugado(s)</div></div></div></div>
 
   <div class="card"><h2>Retiradas</h2><div class="tbl"><table><thead><tr><th>Horário</th><th>Reserva</th><th>Cliente</th><th>Categoria</th><th>Devolução</th><th class="num">Previsto</th><th></th></tr></thead><tbody>
-  ${q.retiradas.map((r) => `<tr><td>${fmtDT(r.U_DtRet)}${r.atrasada ? ' <span class="badge l-PEN">aguardando</span>' : ''}</td><td>${r.DocNum} <span class="sub">${esc(r.U_Canal)}</span></td>
+  ${q.retiradas.map((r) => `<tr><td>${fmtDT(r.U_DtRet)}${r.atrasada ? ' <span class="badge l-PEN">aguardando</span>' : ''}</td><td>${r.DocNum} <span class="sub">${esc(cad.canais[r.U_Canal] || r.U_Canal)}</span></td>
     <td>${esc(r.U_Nome)} <span class="sub">${esc(r.U_Fone)}</span></td><td>${esc(r.categoriaNome)}</td><td>${fmtDT(r.U_DtDev)} · ${esc(r.U_LojaDev)}</td><td class="num">${brl(r.U_ValorPrev)}</td>
     <td class="right"><button type="button" class="mini primary" data-retirar="${r.DocEntry}">Retirar</button></td></tr>`).join('') || '<tr><td colspan="7" class="empty">Nenhuma retirada pendente.</td></tr>'}</tbody></table></div></div>
 

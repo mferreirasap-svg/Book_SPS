@@ -74,19 +74,21 @@ function nova(cad, loja, reload) {
   const v = (id) => $(`#${id}`, m).value;
   const adicionais = () => [...m.querySelectorAll('[data-ad]')].filter((e) => e.checked).map((e) => `${e.dataset.ad}:1`).join(';');
   const atualizar = debounce(async () => {
+    if (!$('#nCats', m)) return; // janela já fechada
     const disp = await get(`/var/disponibilidade${qs({ loja: v('nLoja'), ret: v('nRet'), dev: v('nDev') })}`).catch(() => []);
+    if (!$('#nCats', m)) return;
     $('#nCats', m).innerHTML = cad.categorias.filter((x) => x.U_Ativa !== 'N').map((x) => {
       const d = disp.find((y) => y.categoria === x.Code);
       return `<label class="cat ${cat === x.Code ? 'on' : ''} ${d && d.livres < 1 ? 'off' : ''}"><input type="radio" name="nCat" value="${esc(x.Code)}" ${cat === x.Code ? 'checked' : ''} ${d && d.livres < 1 ? 'disabled' : ''}>
         <b>${esc(x.Name)}</b><span class="sub">${esc(x.U_Exemplo)} · ${x.U_Passag} lugares · ${x.U_Malas} malas · ${x.U_Cambio === 'A' ? 'automático' : 'manual'}</span>
         <span class="sub">${d ? (d.livres > 0 ? `${d.livres} disponível(is)` : 'esgotado') : ''}</span></label>`;
     }).join('');
-    if (!cat) return;
+    if (!cat || !$('#nCot', m)) return;
     try {
       const q = await post('/var/cotacao', { categoria: cat, lojaRet: v('nLoja'), lojaDev: v('nLojaDev'), dtRet: v('nRet'), dtDev: v('nDev'), plano: v('nPlano'), canal: v('nCanal'), adicionais: adicionais() });
-      $('#nCot', m).innerHTML = `<p class="sub">${esc(q.tabela.Name)} · ${q.dias} diária(s)</p>${tabelaCobrancas(q.linhas, q.total)}<p>Garantia na retirada: <b>${brl(q.garantia)}</b></p>`;
+      $('#nCot', m).innerHTML = `<p class="sub">${esc(q.tabela.Name)} · ${q.dias} diária(s)</p>${tabelaCobrancas(q.linhas, q.total, { compacta: true })}<p>Garantia na retirada: <b>${brl(q.garantia)}</b></p>`;
     } catch (e) {
-      $('#nCot', m).innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+      if ($('#nCot', m)) $('#nCot', m).innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
     }
   }, 250);
   atualizar();

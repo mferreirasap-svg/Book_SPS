@@ -2,7 +2,7 @@
 // documentação dos veículos, oficina (OS interna com baixa de peças e pedido de compra), mapa da equipe e títulos no portal.
 // Tudo passa pelos serviços do Áster, como o resto da base de apresentação.
 import { SET, LN } from './schema.js';
-import { addDias, addHoras } from '../lib/util.js';
+import { addDias, addHoras, agora as agoraUtil } from '../lib/util.js';
 import { FOTO_HORIMETRO, FOTO_HODOMETRO } from './fotos-demo.js';
 
 export async function montarV6({ S, sl, repos, req, h, D, tenta, posicoes }) {
@@ -168,4 +168,47 @@ export async function montarV7({ S, sl, repos, req, h, D, tenta }) {
     cnpj: '27.554.120/0001-09', contato: 'Eng. Paula Duarte', fone: '(31) 99712-4455', email: 'paula@alvorada.example', tipo: 'DUV', prior: 'MED', origem: 'POR',
     regiao: 'Grande BH', equipe: 'Pós-venda Capital', assunto: 'Orçamento de retroescavadeira por 4 meses',
     descricao: 'Obra de saneamento em Contagem a partir do mês que vem. Precisam de retro com operador.' }));
+}
+
+/**
+ * Varejo de veículos (versão 9): reservas para hoje e amanhã, contratos em uso (um atrasado), um devolvido a fechar e um fechado.
+ * Tudo pelos serviços do varejo, como no balcão.
+ */
+export async function montarV9({ S, h, tenta }) {
+  const agora = agoraUtil();
+  const mais = (horas) => addHoras(agora, horas);
+  const cond = (nome, doc, nasc) => [{ nome, doc, dtNasc: nasc, cnh: `0${doc.replace(/\D/g, '').slice(0, 10)}`, cnhCat: 'B', cnhVal: `${Number(h.slice(0, 4)) + 4}-06-30`, cnhPrim: '2012-02-10' }];
+  const chk = async (familia) => Object.fromEntries((await S.config.checklistPara({ uso: 'MOV', tipoAtivo: 'VEI', familia })).itens.map((i) => [i.t, { r: 'OK' }]));
+  const ok = await chk('CARRO');
+  const okPic = await chk('PICAPE');
+  const reserva = (o) => tenta(() => S.varejo.reservar({ user: { login: 'site', perms: [] } }, { plano: 'KML', canal: 'SIT', ...o }));
+  const retirar = (o) => tenta(() => S.varejo.retirar({ user: { login: 'balcao.cnf', perms: [] } }, { garantia: { forma: 'CAR', cartao: { bandeira: 'Visa', final: '4242' } }, combRet: 8, ...o }));
+
+  // reservas: hoje (uma já no horário), amanhã e em outra loja
+  await reserva({ categoria: 'ECO', lojaRet: 'CNF', lojaDev: 'CNF', dtRet: mais(-0.5), dtDev: mais(71.5), nome: 'Carla Mendes', doc: '529.982.247-25', fone: '(31) 98877-1020',
+    email: 'carla@example.com', adicionais: 'CADEIRINHA:1' });
+  await reserva({ categoria: 'SUV', lojaRet: 'CNF', lojaDev: 'SAV', dtRet: mais(3), dtDev: mais(99), nome: 'Ricardo Alves', doc: '111.444.777-35', fone: '(11) 99123-4567', canal: 'BAL', adicionais: 'PROT-TOT:1' });
+  await reserva({ categoria: 'INT', lojaRet: 'CNF', lojaDev: 'CNF', dtRet: mais(22), dtDev: mais(22 + 24 * 5), nome: 'Juliana Prado', doc: '987.654.321-00', fone: '(31) 99654-0011', plano: 'KMC' });
+  await reserva({ categoria: 'ECO', lojaRet: 'SAV', lojaDev: 'SAV', dtRet: mais(26), dtDev: mais(26 + 48), nome: 'Paulo Henrique', doc: '123.456.789-09', fone: '(31) 98111-2233' });
+
+  // em uso: um volta hoje à tarde, outro atrasado (devolução era ontem)
+  await retirar({ ativo: 'VAR-002', categoria: 'ECO', lojaRet: 'CNF', lojaDev: 'CNF', dtRet: mais(-48 - 3), dtDevPrev: mais(4), cliente: { nome: 'Marcos Lima', doc: '286.255.878-87', email: 'marcos@example.com' },
+    condutores: cond('Marcos Lima', '286.255.878-87', '1985-09-14'), checklist: ok, adicionais: 'PROT-BAS:1' });
+  await retirar({ ativo: 'VAR-009', categoria: 'SUV', lojaRet: 'CNF', lojaDev: 'CNF', dtRet: mais(-96), dtDevPrev: mais(-20), cliente: { nome: 'Fernanda Rocha', doc: '714.602.380-01', email: 'fernanda@example.com' },
+    condutores: cond('Fernanda Rocha', '714.602.380-01', '1988-01-22'), checklist: ok, adicionais: 'PROT-TOT:1;GPS:1', garantia: { forma: 'PIX' } });
+
+  // devolvido hoje, aguardando fechamento (voltou com 1/4 a menos e um risco no para-choque)
+  const dev = await retirar({ ativo: 'VAR-006', categoria: 'INT', lojaRet: 'CNF', lojaDev: 'CNF', dtRet: mais(-74), dtDevPrev: mais(-2), plano: 'KMC',
+    cliente: { nome: 'Eduardo Santos', doc: '390.533.447-05' }, condutores: cond('Eduardo Santos', '390.533.447-05', '1979-04-03'), checklist: ok });
+  if (dev) await tenta(() => S.varejo.devolver({ user: { login: 'balcao.cnf', perms: [] } }, dev.DocEntry, { loja: 'CNF', dtDev: mais(-0.7), km: Number(dev.U_KmRet) + 412, combDev: 6,
+    checklist: ok, avarias: [{ descr: 'Para-choque traseiro riscado', valor: 650 }] }));
+
+  // fechado na semana passada (picape)
+  const fec = await retirar({ ativo: 'VAR-010', categoria: 'PIC', lojaRet: 'CNF', lojaDev: 'CNF', dtRet: mais(-24 * 9), dtDevPrev: mais(-24 * 6), cliente: { nome: 'Agro Serra Ltda', doc: '12.345.678/0001-95' },
+    condutores: cond('João Batista', '055.123.456-78', '1975-07-19'), checklist: okPic });
+  if (fec) {
+    await tenta(() => S.varejo.devolver({ user: { login: 'balcao.cnf', perms: [] } }, fec.DocEntry, { loja: 'CNF', dtDev: mais(-24 * 6 + 1.5), km: Number(fec.U_KmRet) + 890, combDev: 8, checklist: okPic }));
+    await tenta(() => S.varejo.fechar({ user: { login: 'balcao.cnf', perms: ['var.desconto'] } }, fec.DocEntry, {}));
+    await tenta(() => S.varejo.liberarCarro({ user: { login: 'balcao.cnf', perms: [] } }, 'VAR-010'));
+  }
 }

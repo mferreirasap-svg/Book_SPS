@@ -73,7 +73,7 @@ class BrowserAuth {
     this.users = ls.get(K.users) || [];
     this.sessions = new Map(Object.entries(ls.get(K.session) || {}));
     // Usuários da demonstração: administrador, funcionário de campo (leituras e horas no celular) e técnico (só as próprias OS).
-    for (const [login, name, profile] of [['admin', 'Administrador', 'administrador'], ['leiturista', 'Antônio Carlos (campo)', 'leiturista'], ['tecnico', 'Rafael Moreira', 'tecnico']]) {
+    for (const [login, name, profile] of [['admin', 'Administrador', 'administrador'], ['leiturista', 'Antônio Carlos (campo)', 'leiturista'], ['tecnico', 'Rafael Moreira', 'tecnico'], ['balcao', 'Bianca (balcão Confins)', 'balcao']]) {
       if (!this.users.some((u) => u.login === login)) this.createUser({ login, name, password: DEMO_PASSWORD, profile });
     }
   }

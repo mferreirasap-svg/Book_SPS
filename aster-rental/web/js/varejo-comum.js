@@ -38,7 +38,11 @@ export function guardarLoja(l) {
 export const lojaSelect = (lojas, sel, id = 'vLoja') => `<select id="${id}">${lojas.filter((l) => l.U_Ativa !== 'N').map((l) => `<option value="${esc(l.Code)}" ${l.Code === sel ? 'selected' : ''}>${esc(l.Name)}</option>`).join('')}</select>`;
 
 /** Linhas de cobrança com a memória de cálculo. */
-export function tabelaCobrancas(linhas, total) {
+export function tabelaCobrancas(linhas, total, { compacta = false } = {}) {
+  if (compacta) {
+    return `<table class="cob-mini"><tbody>${linhas.map((l) => `<tr><td>${esc(l.descr || l.U_Descr)}<div class="sub">${esc(l.memoria || l.U_Memoria || '')}</div></td>
+      <td class="num">${brl(l.total ?? l.U_Total)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="num">${brl(total)}</td></tr></tbody></table>`;
+  }
   return `<div class="tbl"><table><thead><tr><th>Cobrança</th><th class="num">Qtd</th><th class="num">Preço</th><th class="num">Total</th></tr></thead><tbody>
     ${linhas.map((l) => `<tr><td class="wrap">${esc(l.descr || l.U_Descr)}<ul class="memo"><li>${esc(l.memoria || l.U_Memoria || '')}</li></ul></td>
       <td class="num">${num(l.qtd ?? l.U_Qtd, Number.isInteger(Number(l.qtd ?? l.U_Qtd)) ? 0 : 2)}</td><td class="num">${brl(l.preco ?? l.U_Preco)}</td><td class="num">${brl(l.total ?? l.U_Total)}</td></tr>`).join('')}
@@ -78,6 +82,10 @@ function fotosCampo(fotos, root, id) {
       ${fotos.length < 8 ? `<label class="chk-inline"><input type="file" accept="image/*" capture="environment" data-novafoto style="max-width:220px"></label>` : ''}`;
   };
   desenhar();
+  root._fotos ||= {};
+  const ja = root._fotos[id];
+  root._fotos[id] = desenhar;
+  if (ja) return;
   root.addEventListener('change', async (e) => {
     if (!e.target.matches(`#${id} [data-novafoto]`) || !e.target.files?.[0]) return;
     try {
@@ -85,13 +93,13 @@ function fotosCampo(fotos, root, id) {
     } catch (err) {
       toast(err.message, 'err');
     }
-    desenhar();
+    root._fotos[id]();
   });
   root.addEventListener('click', (e) => {
     const b = e.target.closest(`#${id} [data-tirafoto]`);
     if (!b) return;
     fotos.splice(Number(b.dataset.tirafoto), 1);
-    desenhar();
+    root._fotos[id]();
   });
 }
 
@@ -154,13 +162,15 @@ export async function abrirRetirada({ cad, loja, reserva = null, onDone }) {
     cotar();
   };
   const cotar = debounce(async () => {
+    if (!$('#rCot', m)) return; // janela já fechada
     try {
       const c = await post('/var/cotacao', { categoria: F.categoria, plano: F.plano, lojaRet: loja, lojaDev: F.lojaDev, dtRet: agoraLocal(), dtDev: F.dtDev,
         adicionais: lerAdicionais(m), canal: reserva?.U_Canal || 'BAL' });
-      $('#rCot', m).innerHTML = `<p class="sub">${esc(c.tabela.Name)} · ${c.dias} diária(s)${c.horasExtras ? ` + ${c.horasExtras} h` : ''}</p>${tabelaCobrancas(c.linhas, c.total)}
+      if (!$('#rCot', m)) return;
+      $('#rCot', m).innerHTML = `<p class="sub">${esc(c.tabela.Name)} · ${c.dias} diária(s)${c.horasExtras ? ` + ${c.horasExtras} h` : ''}</p>${tabelaCobrancas(c.linhas, c.total, { compacta: true })}
         <p>Garantia: <b>${brl(c.garantia)}</b></p>${reserva ? `<p class="sub">Previsto na reserva: ${brl(reserva.U_ValorPrev)}</p>` : ''}`;
     } catch (e) {
-      $('#rCot', m).innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+      if ($('#rCot', m)) $('#rCot', m).innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
     }
   }, 250);
   await desenhar();

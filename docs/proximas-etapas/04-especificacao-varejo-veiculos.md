@@ -1,6 +1,6 @@
 # Áster Rental — Varejo de veículos: especificação técnica
 
-> **Para:** time de desenvolvimento · **Origem:** escopo em `03-modulo-varejo-veiculos.md` · **Situação:** proposta para refinamento
+> **Para:** time de desenvolvimento · **Origem:** escopo em `03-modulo-varejo-veiculos.md` · **Situação:** fase 1 implementada no protótipo (versão 9; gateway de pagamento em aberto, adaptador simulado)
 > **Base:** segue as convenções do Áster Rental (servidor Node, SAP B1 pela Service Layer, prefixo `SPS_L`, instalador idempotente,
 > parâmetros em `@SPS_LCFG`, auditoria, controle de versão do registro `U_Versao`, chave de idempotência nas gravações).
 

@@ -213,7 +213,7 @@ Análise ponto a ponto: `docs/proximas-etapas/02-pontos-rescisao-loc1.md`.
 
 Menu **Configuração › Configurações** (permissão `admin.parametros`). Fonte única: `server/src/config/catalogo.js`.
 
-- **Segmento e módulos:** o segmento (máquinas, frota para empresas, misto; varejo em breve) sugere os módulos. Cada módulo
+- **Segmento e módulos:** o segmento (máquinas, frota para empresas, misto, varejo de veículos) sugere os módulos. Cada módulo
   (máquinas, veículos, multas, documentação, leitura de campo, mão de obra, carteira, pós-venda, portal, oficina, mapa, API) pode ser ligado ou desligado,
   respeitando dependências. Módulo desligado some do menu e das telas, e as rotas dele respondem 403 no servidor.
 - **Parâmetros:** organizados por módulo e grupo, com tipo (opções, número, valor, prazo de SLA, coordenada), padrão do produto,
@@ -224,6 +224,26 @@ Menu **Configuração › Configurações** (permissão `admin.parametros`). Fon
 - O de-para técnico com o SAP B1 continua em Integração SAP B1 › De-para e mostra só os campos dos módulos ligados.
 
 Para incluir um parâmetro novo: declarar em `CFG_DEFAULTS` (schema) e no catálogo (`PARAMETROS`, com módulo, grupo, rótulo e tipo). A tela se monta sozinha.
+
+## Varejo de veículos (versão 9 — fase 1)
+
+Módulo **VAR** (depende de veículos), ligado pelo segmento "Varejo de veículos" ou à mão em Configurações. Especificação em
+`docs/proximas-etapas/04-especificacao-varejo-veiculos.md`. Menu **Varejo**:
+
+- **Balcão da loja:** retiradas do dia, devoluções (atrasadas em destaque), contratos a fechar e a frota do pátio (disponível, em preparação, alugado).
+- **Retirada:** cliente (cria o parceiro no SAP se for novo), condutores com CNH (idade e anos de habilitação pela categoria), carro da categoria ou upgrade,
+  vistoria pelo checklist da família, fotos, garantia (pré-autorização no cartão ou caução PIX) e assinatura.
+- **Devolução e fechamento:** diárias pela faixa (diária, 7+ e 30+ dias), horas extras com tolerância e virada de diária, km excedente no plano controlado,
+  combustível, taxa de devolução em outra loja, proteções e adicionais com teto, avarias limitadas à franquia; desconto com alçada por loja;
+  nota (ou esboço) e contas a receber no SAP B1 com `U_SPS_RacEntry`. Falha no SAP não desfaz o fechamento: fica o aviso para reprocessar.
+- **Reservas:** cotação com disponibilidade por categoria (frota + chegadas − reservas, com overbooking), cancelamento e não comparecimento.
+- **Lojas e tarifas:** lojas (filial e depósito do B1), categorias (ACRISS, idade, garantia, item da diária), tabelas de preço por canal, loja e acordo
+  corporativo, proteções e adicionais, taxas entre lojas.
+- **Parâmetros por loja:** em Configurações › Parâmetros › Varejo, os parâmetros marcados podem ter valor próprio por loja (`NOME@LOJA`); vazio usa o geral.
+- **Gateway de pagamento:** em aberto (`VAR_GATEWAY`). O adaptador `SIMULADO` (`server/src/services/pagamentos.js`) aprova tudo, menos cartão final 0000;
+  o adaptador real implementa `preAutorizar`, `capturar`, `cancelar`, `cobrarPix` e `devolverPix`.
+- Estruturas: `@SPS_LLOJ`, `@SPS_LCAT`, `@SPS_LTAR`/`@SPS_LTA1`, `@SPS_LADI`, `@SPS_LTRL`, UDOs `SPSLRES` (reserva) e `SPSLRAC` (contrato, com condutores,
+  cobranças e pagamentos). Rotas em `/api/var/*`. Perfis novos: Atendente de balcão e Supervisor de loja.
 
 ## Integração com o SAP B1 (telas nativas)
 
@@ -255,7 +275,8 @@ Tela **Configuração › Integração SAP B1**:
 `/api/b1/lists` · `/api/b1/addresses/:card` · `/api/integration/{structure,readiness,log,serials}` · `/api/integration/log/:code/retry` · `/api/integration/serials/import` ·
 `/api/readings/{field,review,rented,mine}` · `/api/readings/:code/review` · `/api/timesheet` · `/api/operators` · `/api/billing/liberar` ·
 `/api/vehicle-docs` · `/api/vehicle-docs/{calendar,:code/pay,:code/exempt}` · `/api/maintenance/indicators` · `/api/geo/{policy,accept,position,map}` · `/api/alerts` ·
-`/api/portal/accesses` · `/api/portal/qr-labels` · `/api/public/portal/*` e `/api/public/qr/:tk` (portal do cliente, sem login interno) · `/api/preventive/overdue`
+`/api/portal/accesses` · `/api/portal/qr-labels` · `/api/public/portal/*` e `/api/public/qr/:tk` (portal do cliente, sem login interno) · `/api/preventive/overdue` ·
+`/api/config` · `/api/var/{cadastros,tarifas,disponibilidade,cotacao,reservas,quadro,contratos}` · `/api/var/contratos/:id/{devolver,fechar}` · `/api/var/carros/:code/liberar`
 
 ## Próximos passos
 
@@ -265,4 +286,5 @@ Tela **Configuração › Integração SAP B1**:
 - Envio da fatura, do extrato e da pesquisa de satisfação por e-mail (hoje a pesquisa é gerada e o link pode ser copiado).
 - Pós-venda, próxima etapa: app do técnico offline, SLA em horário comercial, mapa com serviço de mapas licenciado e contrato de manutenção de equipamento do cliente.
 - Boleto/2ª via no portal, conforme o add-on bancário da Macromaq.
+- Varejo, fase 2: gateway de pagamento definido, reserva pelo site/app, multas e pedágio repassados ao cliente, acordos corporativos com faturamento mensal.
 - Teste de carga, teste de invasão e homologação com cliente piloto.
