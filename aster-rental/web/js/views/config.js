@@ -9,6 +9,7 @@ const ABAS = [['modulos', 'Segmento e módulos'], ['parametros', 'Parâmetros'],
 export async function render(root, _p, c) {
   const f = filtro('config', { aba: 'modulos', mod: 'LOC' });
   const cat = await get('/config');
+  cat.lojas = cat.modulos.includes('VAR') ? (await get('/var/cadastros').catch(() => ({ lojas: [] }))).lojas : [];
   root.innerHTML = `<div class="card"><div class="tabs-in">${ABAS.map(([k, t]) => `<button type="button" data-aba="${k}" class="${f.aba === k ? 'on' : ''}">${t}</button>`).join('')}</div>
     <div id="cfgBox"></div></div>`;
   root.onclick = (ev) => {
@@ -113,12 +114,30 @@ function parametros(box, cat, f, recarregar) {
   const params = cat.parametros.filter((p) => p.tela === 'param' && cat.modulos.includes(p.mod));
   const mods = cat.catalogoModulos.filter((m) => params.some((p) => p.mod === m.id));
   if (!mods.some((m) => m.id === f.mod)) f.mod = mods[0]?.id;
-  const doMod = params.filter((p) => p.mod === f.mod);
+  // Parâmetros com valor por loja: escolhe "geral" ou uma loja; na loja, vazio = usa o geral.
+  const temLoja = params.some((p) => p.mod === f.mod && p.porLoja) && cat.lojas?.length;
+  const loja = temLoja && cat.lojas.some((l) => l.Code === f.lojaParam) ? f.lojaParam : '';
+  const doMod = params.filter((p) => p.mod === f.mod && (!loja || p.porLoja))
+    .map((p) => (loja ? { ...p, k: `${p.k}@${loja}`, base: p, valor: cat.porLoja?.[`${p.k}@${loja}`] ?? '', padrao: p.valor === '' || p.valor == null ? p.padrao : p.valor } : p));
   const grupos = [...new Set(doMod.map((p) => p.grupo))];
+  const campoLoja = (p) => {
+    const geral = mostra({ ...p.base, valor: p.padrao });
+    if (p.tipo === 'opcoes') {
+      return `<select data-p="${p.k}"><option value="">Usar o geral (${esc(geral)})</option>${Object.entries(p.opcoes).map(([k, t]) => `<option value="${esc(k)}" ${String(p.valor) === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+    }
+    return `<input data-p="${p.k}" type="number" step="0.01" value="${esc(p.valor)}" placeholder="geral: ${esc(geral)}" class="w110">`;
+  };
   box.innerHTML = `<div class="cfg-split">
     <nav class="cfg-nav">${mods.map((m) => `<button type="button" data-m="${m.id}" class="${f.mod === m.id ? 'on' : ''}">${esc(m.nome)}<span>${params.filter((p) => p.mod === m.id).length}</span></button>`).join('')}
       <p class="sub">Só aparecem os módulos ligados. O de-para com o SAP B1 fica em Integração SAP B1.</p></nav>
-    <div>${grupos.map((g) => `<h3>${esc(g)}</h3><div class="params">${doMod.filter((p) => p.grupo === g).map((p) => {
+    <div>${temLoja ? `<div class="param-loja"><label for="pLoja">Valores para</label><select id="pLoja"><option value="">Todas as lojas (geral)</option>
+      ${cat.lojas.map((l) => `<option value="${esc(l.Code)}" ${loja === l.Code ? 'selected' : ''}>${esc(l.Name)}</option>`).join('')}</select>
+      <span class="sub">${loja ? 'Só os parâmetros que a loja pode ter diferentes. Em branco, vale o geral.' : 'Escolha uma loja para dar a ela valores próprios.'}</span></div>` : ''}
+    ${grupos.map((g) => `<h3>${esc(g)}</h3><div class="params">${doMod.filter((p) => p.grupo === g).map((p) => {
+      if (loja) {
+        return `<div class="param"><div><label>${esc(p.rotulo)}</label><div class="sub">Geral: ${esc(mostra({ ...p.base, valor: p.padrao }))}${p.valor !== '' ? ' · <b class="alt">próprio da loja</b>' : ''}</div></div>
+          <div class="ctl">${campoLoja(p)}</div></div>`;
+      }
       const alterado = p.valor !== '' && p.valor != null && String(p.valor) !== String(p.padrao);
       return `<div class="param"><div><label for="p_${p.k}">${esc(p.rotulo)}</label>${p.ajuda ? `<div class="sub">${esc(p.ajuda)}</div>` : ''}
         <div class="sub">Padrão do produto: ${esc(mostra({ ...p, valor: '' }))}${alterado ? ' · <b class="alt">alterado</b>' : ''}</div></div>
@@ -133,6 +152,12 @@ function parametros(box, cat, f, recarregar) {
     $$('[data-sla]', box).forEach((e) => ((sla[e.dataset.sla] ||= [])[Number(e.dataset.i)] = e.value));
     for (const [k, [r, s]] of Object.entries(sla)) out[k] = `${r}/${s}`;
     return out;
+  };
+  box.onchange = (ev) => {
+    if (ev.target.id === 'pLoja') {
+      f.lojaParam = ev.target.value;
+      parametros(box, cat, f, recarregar);
+    }
   };
   box.onclick = async (ev) => {
     const m = ev.target.closest('[data-m]');

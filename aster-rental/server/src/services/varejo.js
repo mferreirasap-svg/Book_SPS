@@ -439,7 +439,8 @@ export function createRetailService({ repos, audit, config }) {
     const r = await V.contratos.get(id);
     if (!r) throw notFound('Contrato de varejo');
     const prev = r.U_Status === 'ABE' ? periodo(r.U_DtRet, agora(), {}) : null;
-    return { ...r, atrasado: r.U_Status === 'ABE' && r.U_DtDevPrev < agora(), emUso: prev };
+    const at = await repos.assets.get(r.U_Ativo);
+    return { ...r, familia: at?.U_Familia || '', atrasado: r.U_Status === 'ABE' && r.U_DtDevPrev < agora(), emUso: prev };
   }
 
   async function contratos({ status, loja } = {}) {
@@ -462,7 +463,7 @@ export function createRetailService({ repos, audit, config }) {
         .map((r) => ({ ...leve(r), atrasado: r.U_DtDevPrev < now })),
       aFechar: racs.filter((r) => r.U_Status === 'DEV' && r.U_LojaDev === loja).map(leve),
       frota: ativos.filter((a) => a.U_Varejo === 'S' && (a.U_Loja === loja || (a.U_Status === 'LOC' && racs.some((r) => r.DocEntry === a.U_RacAtual && r.U_LojaRet === loja))))
-        .map((a) => ({ Code: a.Code, Name: a.Name, U_Placa: a.U_Placa, U_Status: a.U_Status, U_CatVar: a.U_CatVar, categoriaNome: nomeCat[a.U_CatVar], U_Medidor: a.U_Medidor,
+        .map((a) => ({ Code: a.Code, Name: a.Name, U_Placa: a.U_Placa, U_Status: a.U_Status, U_CatVar: a.U_CatVar, categoriaNome: nomeCat[a.U_CatVar], U_Medidor: a.U_Medidor, U_Familia: a.U_Familia,
           U_Loja: a.U_Loja })),
     };
   }

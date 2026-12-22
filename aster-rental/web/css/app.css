@@ -266,3 +266,22 @@ button.pt-item:hover{background:#EEF6FA}
 .ck-itens{display:flex;flex-direction:column;gap:6px}
 .ck-item{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto auto;gap:8px;align-items:center}
 @media(max-width:800px){.cfg-split{grid-template-columns:1fr}.cfg-nav{flex-direction:row;flex-wrap:wrap}.param{grid-template-columns:1fr}}
+
+/* versão 9: varejo de veículos */
+.ret-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
+.ret-resumo{position:sticky;top:0;background:var(--grp);border:1px solid var(--line);border-radius:4px;padding:12px}
+.ret-resumo table{font-size:13px}
+.ad-grid,.cat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.ad,.cat{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:4px;padding:8px 10px;cursor:pointer;background:#fff}
+.cat{flex-direction:column;gap:2px;position:relative}
+.cat input{position:absolute;opacity:0;pointer-events:none}
+.ad input[type=checkbox]{width:auto;margin-top:3px}
+.ad>span{flex:1}.ad .sub,.cat .sub{display:block}
+.ad.on,.cat.on{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+.cat.off{opacity:.5;cursor:not-allowed}
+.w60{width:60px}
+fieldset.cond{border:1px solid var(--line);border-radius:4px;padding:8px 12px 10px;margin:0 0 8px}
+fieldset.cond legend{font-weight:600;font-size:13px;padding:0 4px}
+.b-PRE{background:var(--amberbg);color:#8A4B08}
+.param-loja{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+@media(max-width:900px){.ret-grid{grid-template-columns:1fr}.ret-resumo{position:static}}

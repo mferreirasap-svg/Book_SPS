@@ -28,6 +28,10 @@ import * as manutencao from './views/manutencao.js';
 import * as mapa from './views/mapa.js';
 import * as carteira from './views/carteira.js';
 import * as config from './views/config.js';
+import * as balcao from './views/balcao.js';
+import * as reservas from './views/reservas.js';
+import * as racs from './views/racs.js';
+import * as tarifario from './views/tarifario.js';
 import { abrirPortal } from './portal.js';
 
 iniciarNumerosBR();
@@ -43,6 +47,11 @@ const VIEWS = [
   { key: 'faturamento', title: 'Faturamento', perm: 'faturamento.ver', mod: faturamento },
   { key: 'carteira', title: 'Carteira e reajustes', perm: ['carteira.ver', 'reajuste.aplicar'], mod: carteira, mods: 'CART' },
   { key: 'multas', title: 'Multas', perm: 'multas.ver', mod: multas, mods: 'MUL' },
+  { sec: 'Varejo' },
+  { key: 'balcao', title: 'Balcão da loja', perm: 'var.balcao', mod: balcao, mods: 'VAR' },
+  { key: 'reservas', title: 'Reservas', perm: ['var.reservar', 'var.balcao'], mod: reservas, mods: 'VAR' },
+  { key: 'racs', title: 'Contratos de varejo', perm: 'var.balcao', mod: racs, mods: 'VAR' },
+  { key: 'tarifario', title: 'Lojas e tarifas', perm: ['var.tarifario', 'var.reservar'], mod: tarifario, mods: 'VAR' },
   { sec: 'Pós-venda' },
   { key: 'chamados', title: 'Chamados', perm: 'chamados.ver', mod: chamados, mods: 'PV' },
   { key: 'os', title: 'Ordens de serviço', perm: 'os.ver', mod: os, mods: ['PV', 'MAN'] },
@@ -66,7 +75,7 @@ const VIEWS = [
 
 export const can = (p) => (Array.isArray(p) ? p : [p]).some((x) => S.user?.perms.includes(x));
 /** Módulo ligado para esta empresa (Configurações › Módulos). */
-export const temMod = (m) => !m || (Array.isArray(m) ? m : [m]).some((x) => (S.cfg.MODULOS || ['LOC', 'MAQ', 'VEI', 'MUL', 'DOC', 'LEI', 'MO', 'CART', 'PV', 'PORT', 'MAN', 'GEO', 'API']).includes(x));
+export const temMod = (m) => !m || (Array.isArray(m) ? m : [m]).some((x) => (S.cfg.MODULOS || ['LOC', 'MAQ', 'VEI', 'MUL', 'DOC', 'LEI', 'MO', 'CART', 'PV', 'PORT', 'MAN', 'GEO', 'API', 'VAR']).includes(x));
 const visivel = (v) => can(v.perm) && temMod(v.mods);
 
 // Rota atual. No servidor, fica no endereço (#/tela?param=valor) e permite voltar e favoritar.
