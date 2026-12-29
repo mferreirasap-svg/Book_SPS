@@ -14,6 +14,9 @@ import { createAudit } from './lib/audit.js';
 import { createJobs } from './lib/jobs.js';
 import { HttpError, forbidden } from './lib/util.js';
 import { createB1Client } from './b1/index.js';
+import { criarComutador, B1NaoConfigurado } from './b1/comutador.js';
+import { createConexaoService } from './b1/conexao.js';
+import conexaoRoutes from './routes/conexao.js';
 import { montarApresentacao, garantirApresentacao } from './b1/apresentacao.js';
 import { createServices } from './services/index.js';
 import authRoutes from './routes/auth.js';
@@ -47,7 +50,9 @@ export async function buildApp(cfg, { b1Client, db: dbOverride } = {}) {
   auth.ensureAdmin(app.log);
   const audit = createAudit(db);
   const jobs = createJobs(db, app.log);
-  const sl = b1Client || createB1Client(cfg.b1, app.log);
+  // Cliente do B1 trocável em execução (Integração SAP B1 › Conexão): demonstração, SAP B1 real ou não configurado.
+  const inicial = b1Client || (cfg.b1.mode === 'mock' ? createB1Client(cfg.b1, app.log) : new B1NaoConfigurado());
+  const sl = criarComutador(inicial, b1Client || cfg.b1.mode === 'mock' ? 'mock' : 'nenhum');
   const posicoes = createPosicoes(db);
   const services = createServices({ sl, audit, jobs, posicoes });
   const idem = {
@@ -56,9 +61,12 @@ export async function buildApp(cfg, { b1Client, db: dbOverride } = {}) {
       db.prepare('INSERT OR IGNORE INTO idempotency (key, user_login, status, response) VALUES (?, ?, ?, ?)').run(key, user, status, response),
   };
   // Modo simulado: base nova recebe os dados de apresentação (contratos, faturamento e pós-venda com histórico).
-  const montarDemo = !b1Client && cfg.b1.mode !== 'servicelayer' && cfg.b1.dados !== 'basico' ? () => montarApresentacao(sl, { posicoes }) : null;
-  if (montarDemo) await garantirApresentacao(sl, { posicoes }); // base nova ou de versão anterior: monta os dados de apresentação
-  const deps = { cfg, db, auth, audit, jobs, sl, idem, montarDemo, ...services };
+  const conexao = createConexaoService({ db, cfg, comutador: sl, audit, log: app.log,
+    prepararDemo: !b1Client && cfg.b1.dados !== 'basico' ? (c) => garantirApresentacao(c, { posicoes }) : null });
+  if (!b1Client) conexao.iniciar(); // o que foi salvo pela tela vale sobre o .env
+  const montarDemo = !b1Client && cfg.b1.dados !== 'basico' ? () => montarApresentacao(sl, { posicoes }) : null;
+  if (montarDemo && sl.modo === 'mock') await garantirApresentacao(sl, { posicoes }); // base nova ou de versão anterior: monta os dados de apresentação
+  const deps = { cfg, db, auth, audit, jobs, sl, idem, montarDemo, conexao, ...services };
   // Módulo desligado para o cliente: as rotas dele respondem 403 (o menu também esconde).
   app.addHook('preHandler', async (req) => {
     if (req.url.startsWith('/api/')) await services.config.exigirModulo(req.url);
@@ -124,7 +132,7 @@ export async function buildApp(cfg, { b1Client, db: dbOverride } = {}) {
     const status = err.statusCode || 500;
     if (status >= 500) req.log.error({ err, b1Code: err.b1Code, b1Message: err.b1Message }, 'erro interno');
     else if (err.b1Code) req.log.warn({ b1Code: err.b1Code, b1Message: err.b1Message }, 'erro do B1');
-    const message = status >= 500 && !(err.b1Code || err.b1Status) ? 'Erro interno. Informe ao suporte o código da requisição.' : err.validation ? 'Dados inválidos.' : err.message;
+    const message = status >= 500 && !(err.b1Code || err.b1Status || err.b1NaoConfigurado) ? 'Erro interno. Informe ao suporte o código da requisição.' : err.validation ? 'Dados inválidos.' : err.message;
     reply.status(status).send({ error: message, requestId: req.id, details: err.details });
   });
 
@@ -140,6 +148,7 @@ export async function buildApp(cfg, { b1Client, db: dbOverride } = {}) {
   await app.register(gestaoRoutes, { prefix: '/api', deps });
   await app.register(configRoutes, { prefix: '/api', deps });
   await app.register(varejoRoutes, { prefix: '/api', deps });
+  await app.register(conexaoRoutes, { prefix: '/api', deps });
 
   app.get('/api/health', async () => ({ ok: true, b1Mode: cfg.b1.mode, version: process.env.npm_package_version || '0.1.0' }));
 

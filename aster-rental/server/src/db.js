@@ -84,6 +84,22 @@ const MIGRATIONS = [
      ultimo_uso TEXT,
      ativa INTEGER NOT NULL DEFAULT 1
    );`,
+  // Conexão com o SAP B1 informada pela tela (Integração SAP B1 › Conexão). A senha fica cifrada (AES-256-GCM).
+  `CREATE TABLE b1_conexao (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     modo TEXT NOT NULL,
+     url TEXT NOT NULL DEFAULT '',
+     empresa TEXT NOT NULL DEFAULT '',
+     usuario TEXT NOT NULL DEFAULT '',
+     senha TEXT NOT NULL DEFAULT '',
+     tls_verificar INTEGER NOT NULL DEFAULT 1,
+     ca_pem TEXT NOT NULL DEFAULT '',
+     sessoes INTEGER NOT NULL DEFAULT 4,
+     tempo_limite_s INTEGER NOT NULL DEFAULT 60,
+     ultimo_teste TEXT,
+     alterado_por TEXT,
+     alterado_em TEXT
+   );`,
 ];
 
 export function openDb(file) {

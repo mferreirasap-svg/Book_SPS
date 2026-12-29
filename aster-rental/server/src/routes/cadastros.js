@@ -155,7 +155,10 @@ export default async function cadastroRoutes(app, { deps }) {
   app.get('/lookup/partners', async (req) => repos.partners.search(str(req.query.q, 60)));
   app.get('/lookup/items', async (req) => repos.items.search(str(req.query.q, 60)));
   app.get('/settings/public', async () => {
-    const c = await repos.settings.all();
+    const c = await repos.settings.all().catch((e) => {
+      if (e.b1NaoConfigurado) return {};
+      throw e;
+    });
     const lista = (k) => String(c[k] ?? CFG_DEFAULTS[k] ?? '').split(';').map((s) => s.trim()).filter(Boolean);
     return { EMPRESA: c.EMPRESA || '', SEGMENTO: c.SEGMENTO || 'MISTA', MODULOS: [...modulosAtivos(c)], DIAS_ALERTA_FAT: c.DIAS_ALERTA_FAT || '7', ITEM_SERVICO: c.ITEM_SERVICO || 'SLOC800',
       EQUIPES: lista('EQUIPES'), REGIOES: lista('REGIOES'), INDICES: lista('INDICES'), REAJ_AUTO: c.REAJ_AUTO || 'N', CHAMADO_PUBLICO: c.CHAMADO_PUBLICO || 'S' };

@@ -20,6 +20,8 @@ import campoRoutes from '../../server/src/routes/campo.js';
 import gestaoRoutes from '../../server/src/routes/gestao.js';
 import configRoutes from '../../server/src/routes/config.js';
 import varejoRoutes from '../../server/src/routes/varejo.js';
+import conexaoRoutes from '../../server/src/routes/conexao.js';
+import { createConexaoDemo } from './conexao-demo.js';
 
 const DEMO_PASSWORD = 'Demo2026senha';
 const K = { keys: 'aster-rental-demo-apikeys', pos: 'aster-rental-demo-posicoes', b1: 'aster-rental-demo-b1', users: 'aster-rental-demo-users', audit: 'aster-rental-demo-audit', session: 'aster-rental-demo-sessions', token: 'aster-rental-demo-token' };
@@ -282,10 +284,10 @@ export async function createDemoBackend() {
   const posicoes = createPosicoesNavegador();
   const montarDemo = () => montarApresentacao(sl, { posicoes });
   await garantirApresentacao(sl, { posicoes }); // dados guardados de um pacote anterior são recriados
-  const deps = { cfg, auth, audit, jobs, sl, idem, montarDemo, ...createServices({ sl, audit, jobs, posicoes }) };
+  const deps = { cfg, auth, audit, jobs, sl, idem, montarDemo, conexao: createConexaoDemo(), ...createServices({ sl, audit, jobs, posicoes }) };
 
   const { app, routes } = createRouter();
-  for (const r of [authRoutes, cadastroRoutes, operacaoRoutes, faturamentoRoutes, adminRoutes, posvendaRoutes, integracaoRoutes, portalRoutes, campoRoutes, gestaoRoutes, configRoutes, varejoRoutes]) await r(app, { deps });
+  for (const r of [authRoutes, cadastroRoutes, operacaoRoutes, faturamentoRoutes, adminRoutes, posvendaRoutes, integracaoRoutes, portalRoutes, campoRoutes, gestaoRoutes, configRoutes, varejoRoutes, conexaoRoutes]) await r(app, { deps });
   app.get('/health', async () => ({ ok: true, b1Mode: 'mock', version: 'demo' }));
   const PUBLIC = new Set(['/auth/login', '/health']);
   let token = ls.get(K.token);

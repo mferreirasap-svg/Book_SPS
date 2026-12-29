@@ -104,14 +104,22 @@ teste, use `RATE_LIMIT_MAX` alto: o limitador é por endereço.
 
 ## Implantação
 
-1. Copie `.env.example` para `.env` e preencha (`B1_*`, `ADMIN_PASSWORD`, domínios do Áster).
-2. Instale as estruturas no B1 (uma vez por banco, com superusuário):
-   `npm run install-b1` ou pela tela **Administração › SAP B1**. Depois reinicie as sessões da Service Layer.
-3. Suba com Docker: `docker compose up -d --build`. O volume `aster-rental-data` guarda o banco interno.
-4. Coloque um proxy com HTTPS na frente (nginx, Traefik ou IIS) e publique no Áster.
-5. No B1, cadastre os itens de serviço de locação e o item de repasse de multa; informe-os em **Administração › Parâmetros**.
+1. Copie `.env.example` para `.env` e preencha o servidor (`ADMIN_PASSWORD`, domínios do Áster, `APP_SECRET_KEY`).
+   Os dados do SAP B1 podem ficar fora do `.env`: são informados pela tela (passo 3).
+2. Suba com Docker (`docker compose up -d --build`; o volume `aster-rental-data` guarda o banco interno) e coloque um proxy
+   com HTTPS na frente (nginx, Traefik ou IIS).
+3. Entre como administrador. Sem SAP B1 configurado, o sistema abre em **Integração SAP B1 › Conexão**:
+   endereço do Service Layer, base da empresa, usuário, senha e, se houver, o certificado da CA interna.
+   **Testar conexão** mostra passo a passo o que funcionou e a causa provável do que falhou; **Salvar e usar o SAP B1**
+   troca na hora, sem reiniciar. Guia: `docs/integracao-b1/02-conexao-service-layer.md`.
+4. **Prontidão › Criar o que falta no B1** cria as estruturas `SPS_L` pela Service Layer (ou `npm run install-b1`).
+5. **De-para**: filial, depósitos, séries, itens de serviço, condição e forma de pagamento. **Equipamentos do B1**: traz as séries.
+6. Homologue com `docs/proximas-etapas/05-homologacao.md`.
 
-Em produção o servidor se recusa a subir com `B1_MODE=mock` ou com cookie sem HTTPS.
+Em produção o servidor não aceita o modo demonstração nem cookie sem HTTPS. A senha do B1 salva pela tela fica cifrada
+(AES-256-GCM) com a chave `APP_SECRET_KEY` (ou, se não houver, um arquivo `.chave-aster` gerado ao lado do banco interno:
+inclua-o no backup). O que foi salvo pela tela vale sobre o `.env`; para fixar a conexão só no `.env`, use
+`B1_CONEXAO_PELA_TELA=false`.
 
 ### Integração com o portal Áster
 

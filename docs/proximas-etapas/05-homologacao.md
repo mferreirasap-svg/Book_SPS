@@ -10,7 +10,8 @@
 |---|---|---|
 | Base de homologação do SAP B1 com Service Layer ativo (HTTPS) | `https://<servidor>:50000/b1s/v1/Login` responde | TI do cliente |
 | Usuário técnico do B1 para o Áster, com licença e permissão nos objetos usados | Login pelo Service Layer com o usuário | TI do cliente |
-| Estruturas criadas (UDT, UDF, UDO `SPS_L*`) | `npm run install-b1`, depois Integração SAP B1 › Estrutura: tudo verde | SPS |
+| Conexão configurada | Integração SAP B1 › Conexão: "Testar conexão" com todos os passos OK, depois "Salvar e usar o SAP B1" (guia: docs/integracao-b1/02-conexao-service-layer.md) | SPS |
+| Estruturas criadas (UDT, UDF, UDO `SPS_L*`) | Integração SAP B1 › Prontidão › Criar o que falta no B1 (ou `npm run install-b1`): tudo verde | SPS |
 | Prontidão da integração | Integração SAP B1 › Prontidão: sem item vermelho (séries, depósitos, itens de serviço, condição de pagamento) | SPS + fiscal |
 | De-para preenchido | Integração SAP B1 › De-para: série da NF, depósito da obra, item de locação, centro de custo | SPS + fiscal |
 | Segmento e módulos | Configurações › Segmento e módulos (Macromaq: Máquinas e equipamentos) | Negócio |
@@ -18,7 +19,7 @@
 | Usuários e perfis | Administração › Usuários: um por perfil (Administrador, Faturamento, Gestor, Leiturista, Técnico) | SPS |
 | Dados de teste | 2 clientes, 3 equipamentos com número de série, 1 obra, tabela de preço | Negócio |
 
-Ambiente do Áster: `B1_MODE=servicelayer`, `NODE_ENV=production`, HTTPS na frente (ver README › Implantação).
+Ambiente do Áster: `NODE_ENV=production`, `APP_SECRET_KEY` definida, HTTPS na frente (ver README › Implantação). Os dados do B1 entram pela tela Conexão.
 
 ## 2. Casos de teste funcionais
 

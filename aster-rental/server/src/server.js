@@ -11,7 +11,7 @@ if (errors.length) {
 const app = await buildApp(config);
 try {
   await app.listen({ host: config.host, port: config.port });
-  console.log(`\n  Áster Rental rodando. Abra no navegador: http://localhost:${config.port}\n  SAP B1: ${config.b1.mode === 'mock' ? 'modo demonstração (dados de exemplo)' : config.b1.url}\n  Para parar: Ctrl+C\n`);
+  console.log(`\n  Áster Rental rodando. Abra no navegador: http://localhost:${config.port}\n  SAP B1: ${config.b1.mode === 'mock' ? 'modo demonstração (dados de exemplo)' : config.b1.mode === 'servicelayer' ? config.b1.url : 'não configurado: entre como administrador e abra Integração SAP B1 › Conexão'}\n  Para parar: Ctrl+C\n`);
 } catch (e) {
   app.log.error(e);
   process.exit(1);

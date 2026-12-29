@@ -166,7 +166,7 @@ async function render() {
   root.innerHTML = '<div class="empty">Carregando…</div>';
   S.view = view.key;
   try {
-    await view.mod.render(root, params, { go, can, setTitle, temMod, recarregarConfig });
+    await view.mod.render(root, params, { go, can, setTitle, temMod, recarregarConfig, b1Mode: S.b1Mode });
   } catch (e) {
     if (e.status !== 401) root.innerHTML = `<div class="card"><div class="msg err">${esc(e.message)}</div></div>`;
   }
@@ -196,7 +196,10 @@ async function startApp(me) {
   $('#app').hidden = false;
   $('#userName').textContent = me.user.name;
   $('#userProfile').textContent = me.user.profileName;
-  $('#modeBadge').hidden = me.b1Mode !== 'mock';
+  $('#modeBadge').hidden = me.b1Mode === 'servicelayer';
+  $('#modeBadge').textContent = me.b1Mode === 'nenhum' ? 'SAP B1 NÃO CONFIGURADO' : 'DEMONSTRAÇÃO';
+  // primeira instalação sem SAP B1: quem pode configurar cai direto na tela de conexão
+  if (me.b1Mode === 'nenhum' && can('admin.instalar')) rota = { key: 'integracao', params: { aba: 'conexao' } };
   await render();
 }
 

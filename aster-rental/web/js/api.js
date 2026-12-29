@@ -54,6 +54,7 @@ export async function api(method, path, body, headers = {}) {
     const e = new Error(j?.error || `Erro ${status}`);
     e.status = status;
     e.requestId = j?.requestId;
+    e.details = j?.details;
     throw e;
   }
   return j;

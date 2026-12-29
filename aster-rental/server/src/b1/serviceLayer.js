@@ -16,12 +16,20 @@ export class ServiceLayerClient {
     this.base = u.href; // .../b1s/v1/
     this.basePath = u.pathname.replace(/\/$/, ''); // /b1s/v1
     this.dispatcher = new Agent({
-      connect: { rejectUnauthorized: cfg.rejectUnauthorized, ca: cfg.caFile ? readFileSync(cfg.caFile) : undefined },
+      // ca: certificado colado na tela (PEM) ou arquivo indicado no .env
+      connect: { rejectUnauthorized: cfg.rejectUnauthorized, ca: cfg.ca || (cfg.caFile ? readFileSync(cfg.caFile) : undefined) },
       headersTimeout: cfg.timeoutMs,
       bodyTimeout: cfg.timeoutMs,
     });
     this.pool = Array.from({ length: Math.max(1, cfg.poolSize) }, () => ({ cookie: null, busy: false, loggingIn: null }));
     this.waiters = [];
+  }
+
+  /** Encerra as sessões abertas no B1 (libera licença) e a conexão. Usado ao trocar de conexão. */
+  async fechar() {
+    await Promise.allSettled(this.pool.filter((s) => s.cookie).map((s) => fetch(this.base + 'Logout', { method: 'POST', dispatcher: this.dispatcher, headers: { cookie: s.cookie } })));
+    this.pool.forEach((s) => (s.cookie = null));
+    await this.dispatcher.close().catch(() => {});
   }
 
   async acquire() {

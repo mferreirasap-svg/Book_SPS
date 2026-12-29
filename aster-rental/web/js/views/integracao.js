@@ -3,13 +3,13 @@ import { $, $$, esc, fmtDT, DOM, toast, acao, msg, confirmar } from '../util.js'
 import { get, post, put, qs } from '../api.js';
 import { filtro } from '../state.js';
 
-const ABAS = [['pront', 'Prontidão'], ['depara', 'De-para com o B1'], ['monitor', 'Monitor de integração'], ['series', 'Equipamentos do B1'], ['conf', 'Conferência de séries']];
+const ABAS = [['conexao', 'Conexão'], ['pront', 'Prontidão'], ['depara', 'De-para com o B1'], ['monitor', 'Monitor de integração'], ['series', 'Equipamentos do B1'], ['conf', 'Conferência de séries']];
 const STATUS_INT = { OK: 'Integrado', ERR: 'Com erro', IGN: 'Ignorado' };
 const TIPO_INT = { remessa: 'Remessa / retorno do bem', chamado: 'Chamada de serviço', atividade: 'Atividade do técnico' };
 const OBJ_NOME = { DeliveryNotes: 'Entrega', Returns: 'Devolução', StockTransfers: 'Transferência de estoque', ServiceCalls: 'Chamada de serviço', Activities: 'Atividade' };
 
 export async function render(root, params, c) {
-  const f = filtro('integracao', { aba: 'pront', status: '' });
+  const f = filtro('integracao', { aba: c.b1Mode === 'servicelayer' ? 'pront' : 'conexao', status: '' });
   if (params.aba) f.aba = params.aba;
   root.innerHTML = `<div class="card"><div class="tabs-in">${ABAS.map(([k, t]) => `<button type="button" data-aba="${k}" class="${f.aba === k ? 'on' : ''}">${t}</button>`).join('')}</div>
     <div id="intBox"><div class="empty">Carregando…</div></div></div>`;
@@ -21,11 +21,130 @@ export async function render(root, params, c) {
     }
   };
   const box = $('#intBox', root);
+  if (f.aba === 'conexao') return conexao(box, c, (aba) => {
+    f.aba = aba;
+    render(root, {}, c);
+  });
   if (f.aba === 'pront') return prontidao(box, c);
   if (f.aba === 'depara') return depara(box);
   if (f.aba === 'monitor') return monitor(box, f);
   if (f.aba === 'conf') return conferencia(box, c);
   return series(box);
+}
+
+/* ---------------- conexão ---------------- */
+
+const MODO = { mock: ['Demonstração (dados de exemplo)', 'b-RAS'], servicelayer: ['SAP B1 real', 'b-OK'], nenhum: ['SAP B1 não configurado', 's-violado'] };
+
+async function conexao(box, c, irPara) {
+  const e = await get('/integration/connection');
+  const k = e.conexao;
+  const t = e.ultimoTeste;
+  const bloqueado = !e.pelaTela;
+  const passosHtml = (teste) => (!teste ? '' : `<div class="msg ${teste.ok ? 'ok' : 'err'}" style="margin-top:12px"><b>${teste.ok ? 'Conexão OK' : 'A conexão falhou'}</b>
+      ${teste.simulado ? ' (simulado)' : ''} · ${fmtDT(teste.em)}${teste.por ? ` · ${esc(teste.por)}` : ''}</div>
+    <div class="tbl"><table><tbody>${teste.passos.map((p) => `<tr><td style="width:34px;font-size:18px">${p.ok ? (p.aviso ? '⚠️' : '✅') : '❌'}</td><td style="width:210px"><b>${esc(p.passo)}</b>${p.ms ? `<div class="sub">${p.ms} ms</div>` : ''}</td>
+      <td class="wrap">${esc(p.detalhe)}</td></tr>`).join('')}</tbody></table></div>`);
+  const etapa = (n, feito, titulo, texto, botao) => `<li class="${feito ? 'feito' : ''}"><b>${n}. ${titulo}</b> ${feito ? '<span class="badge b-OK">feito</span>' : ''}<div class="sub">${texto}</div>${botao || ''}</li>`;
+  box.innerHTML = `<div class="row" style="align-items:center;gap:10px;margin-bottom:6px"><span class="sub">Modo em uso:</span>
+      <span class="badge ${MODO[e.modo][1]}" style="font-size:13px">${MODO[e.modo][0]}</span>
+      ${e.modo === 'servicelayer' ? `<span class="sub">${esc(k.empresa)} · ${esc(k.url)}</span>` : ''}
+      <span class="spacer" style="flex:1"></span>
+      ${e.modo !== 'servicelayer' && k.temSenha && !e.demonstracaoNavegador && !bloqueado ? '<button type="button" class="primary" data-a="usarB1">Usar o SAP B1 configurado</button>' : ''}
+      ${e.modo === 'servicelayer' && e.demoPermitida && !bloqueado ? '<button type="button" data-a="usarDemo">Voltar para a demonstração</button>' : ''}</div>
+    ${e.demonstracaoNavegador ? '<div class="msg info">Você está na demonstração do navegador: dá para preencher e testar o formulário, mas o teste é simulado, porque o navegador não alcança o servidor do seu SAP. Com o Áster rodando como servidor (iniciar-demo.cmd no Windows, iniciar-demo.sh no Mac/Linux, ou npm start), esta mesma tela conecta de verdade.</div>' : ''}
+    ${e.modo === 'nenhum' ? '<div class="msg warn">O Áster está sem SAP B1. Preencha a conexão abaixo, teste e clique em <b>Salvar e usar o SAP B1</b>. As telas de operação só funcionam depois disso.</div>' : ''}
+    ${bloqueado ? '<div class="msg info">A conexão está definida no arquivo de configuração do servidor (.env) e foi bloqueada para edição pela tela (B1_CONEXAO_PELA_TELA=false). Dá para testar.</div>' : ''}
+    ${k.senhaIlegivel ? '<div class="msg err">A senha salva não pôde ser lida (a chave de cifra do servidor mudou). Informe a senha de novo e salve.</div>' : ''}
+  <div class="grid2" style="display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:22px;align-items:start">
+    <form id="fCon" autocomplete="off"><h3 style="margin-top:4px">Dados do Service Layer</h3>
+      <div class="grid">
+        <div class="span2"><label>Endereço do Service Layer</label><input id="cUrl" value="${esc(k.url)}" placeholder="https://servidor-b1:50000/b1s/v1" ${bloqueado ? 'disabled' : ''}>
+          <div class="sub">Pegue com a TI do cliente. Padrão: https, porta 50000, caminho /b1s/v1. Se colar só o servidor, o Áster completa.</div></div>
+        <div><label>Base da empresa (CompanyDB)</label><input id="cEmp" value="${esc(k.empresa)}" placeholder="SBO_MACROMAQ_HOMOLOG" ${bloqueado ? 'disabled' : ''}>
+          <div class="sub">Nome técnico da base, como aparece na tela de escolha de empresa do B1.</div></div>
+        <div><label>Usuário do B1</label><input id="cUsu" value="${esc(k.usuario)}" placeholder="aster.integracao" autocomplete="off" ${bloqueado ? 'disabled' : ''}>
+          <div class="sub">Usuário técnico com licença, só para o Áster.</div></div>
+        <div><label>Senha</label><input id="cSen" type="password" autocomplete="new-password" placeholder="${k.temSenha ? '•••••• (guardada; deixe vazio para manter)' : ''}" ${bloqueado ? 'disabled' : ''}>
+          <div class="sub">Guardada cifrada no servidor; nunca é mostrada de novo.</div></div>
+        <div><label>Sessões simultâneas</label><input id="cSes" type="number" min="1" max="16" value="${k.sessoes}" ${bloqueado ? 'disabled' : ''}>
+          <div class="sub">Cada sessão usa uma conexão do usuário no B1. Comece com 4.</div></div>
+        <div><label>Tempo limite (segundos)</label><input id="cTmp" type="number" min="5" max="300" value="${k.tempoLimiteS}" ${bloqueado ? 'disabled' : ''}></div>
+        <div class="span2"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="cTls" style="width:auto" ${k.tlsVerificar ? 'checked' : ''} ${bloqueado ? 'disabled' : ''}> Verificar o certificado do servidor (recomendado)</label>
+          <div class="sub">Desmarque só em homologação com certificado autoassinado. Em produção, mantenha marcado e cole abaixo o certificado da autoridade (CA) interna, se houver.</div></div>
+        <div class="span2"><label>Certificado da autoridade (CA), opcional ${k.temCertificado ? '<span class="badge b-OK">guardado</span>' : ''}</label>
+          <textarea id="cCa" rows="3" placeholder="-----BEGIN CERTIFICATE-----&#10;…&#10;-----END CERTIFICATE-----" style="font-family:ui-monospace,monospace;font-size:12px" ${bloqueado ? 'disabled' : ''}></textarea>
+          <div class="sub">${k.temCertificado ? 'Deixe vazio para manter o guardado. ' : ''}Formato PEM (arquivo .crt ou .pem aberto no Bloco de Notas).</div></div>
+      </div>
+      <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap">
+        <button type="button" data-a="testar">Testar conexão</button>
+        ${bloqueado ? '' : '<button type="button" data-a="salvar">Salvar</button><button type="button" class="primary" data-a="salvarUsar">Salvar e usar o SAP B1</button>'}
+      </div>
+      <div id="cRes">${passosHtml(t)}</div>
+      ${e.alteradoEm ? `<p class="sub" style="margin-top:8px">Alterado por ${esc(e.alteradoPor)} em ${fmtDT(e.alteradoEm)}.</p>` : ''}
+    </form>
+    <div><h3 style="margin-top:4px">Primeiros passos com o B1</h3>
+      <ol class="passos-b1">
+        ${etapa(1, false, 'Pedir à TI do cliente', 'Base de homologação (cópia da produção), endereço do Service Layer liberado para o servidor do Áster e um usuário técnico com licença.')}
+        ${etapa(2, Boolean(t?.ok && !t.simulado), 'Testar a conexão', 'Preencha ao lado e clique em Testar. Cada passo diz o que corrigir se falhar.')}
+        ${etapa(3, e.modo === 'servicelayer', 'Salvar e usar o SAP B1', 'O Áster passa a gravar no B1 na hora, sem reiniciar. Dá para voltar para a demonstração depois.')}
+        ${etapa(4, false, 'Criar as estruturas do Áster', 'Tabelas, campos e objetos SPS_L, pela Service Layer. Pode repetir sem risco.', '<button type="button" class="mini" data-ir="pront">Abrir Prontidão</button>')}
+        ${etapa(5, false, 'Ligar aos cadastros do B1', 'Filial, depósitos, séries, itens de serviço, condição e forma de pagamento.', '<button type="button" class="mini" data-ir="depara">Abrir De-para</button>')}
+        ${etapa(6, false, 'Trazer os equipamentos', 'Os números de série que já existem no B1 viram ativos no Áster.', '<button type="button" class="mini" data-ir="series">Abrir Equipamentos do B1</button>')}
+        ${etapa(7, false, 'Homologar', 'Siga o roteiro de homologação (docs/proximas-etapas/05-homologacao.md): cada caso diz o que conferir na tela do B1.')}
+      </ol></div>
+  </div>`;
+  const dados = () => {
+    const d = { url: $('#cUrl', box).value, empresa: $('#cEmp', box).value, usuario: $('#cUsu', box).value, sessoes: Number($('#cSes', box).value), tempoLimiteS: Number($('#cTmp', box).value),
+      tlsVerificar: $('#cTls', box).checked };
+    if ($('#cSen', box).value) d.senha = $('#cSen', box).value;
+    if ($('#cCa', box).value.trim()) d.certificado = $('#cCa', box).value.trim();
+    return d;
+  };
+  const trocouModo = (destino) => {
+    toast('Modo do SAP B1 alterado.');
+    location.hash = destino;
+    setTimeout(() => location.reload(), 700);
+  };
+  box.onclick = async (ev) => {
+    const ir = ev.target.closest('[data-ir]');
+    if (ir) return irPara(ir.dataset.ir);
+    const a = ev.target.closest('[data-a]')?.dataset.a;
+    if (!a) return;
+    if (a === 'testar') {
+      $('#cRes', box).innerHTML = '<div class="msg info" style="margin-top:12px">Testando a conexão com o SAP B1…</div>';
+      try {
+        $('#cRes', box).innerHTML = passosHtml(await post('/integration/connection/test', dados()));
+      } catch (err) {
+        $('#cRes', box).innerHTML = `<div class="msg err" style="margin-top:12px">${esc(err.message)}</div>`;
+      }
+      return;
+    }
+    if (a === 'salvar') return acao(async () => {
+      await put('/integration/connection', dados());
+      toast('Conexão salva.');
+      conexao(box, c, irPara);
+    });
+    if (a === 'salvarUsar' || a === 'usarB1') {
+      if (!(await confirmar({ titulo: 'Usar o SAP B1 real', texto: 'O Áster testa a conexão e, se passar, passa a ler e gravar nesta base do B1 agora. Os dados de demonstração deixam de aparecer (continuam guardados).', ok: 'Testar e usar' }))) return;
+      $('#cRes', box).innerHTML = '<div class="msg info" style="margin-top:12px">Testando e trocando para o SAP B1…</div>';
+      try {
+        if (a === 'salvarUsar') await put('/integration/connection', { ...dados(), usar: true });
+        else await post('/integration/connection/mode', { modo: 'servicelayer' });
+        trocouModo('#/integracao?aba=pront');
+      } catch (err) {
+        $('#cRes', box).innerHTML = (err.details?.teste ? passosHtml(err.details.teste) : '') + `<div class="msg err" style="margin-top:8px">${esc(err.message)}</div>`;
+      }
+      return;
+    }
+    if (a === 'usarDemo') {
+      if (!(await confirmar({ titulo: 'Voltar para a demonstração', texto: 'O Áster para de ler e gravar no SAP B1 e volta aos dados de exemplo. A conexão fica salva para usar de novo.', ok: 'Voltar' }))) return;
+      return acao(async () => {
+        await post('/integration/connection/mode', { modo: 'mock' });
+        trocouModo('#/painel');
+      });
+    }
+  };
 }
 
 /* ---------------- prontidão ---------------- */

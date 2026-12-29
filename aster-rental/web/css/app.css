@@ -312,3 +312,10 @@ fieldset.cond legend{font-weight:600;font-size:13px;padding:0 4px}
 .bol-grid .span2{grid-column:span 2}.bol-grid .span3{grid-column:span 3}
 .boleto svg.barras{display:block;width:100%;max-width:520px;height:54px;margin-top:12px;fill:#000}
 @media (max-width:600px){.bol-grid{grid-template-columns:1fr}.bol-grid .span2,.bol-grid .span3{grid-column:auto}}
+
+/* integração › conexão */
+.passos-b1{padding-left:0;list-style:none;display:grid;gap:10px;margin:0}
+.passos-b1 li{border-left:3px solid var(--line,#CBD3D8);padding:4px 0 4px 12px}
+.passos-b1 li.feito{border-left-color:var(--teal,#2a9d8f)}
+.passos-b1 .mini{margin-top:6px}
+@media (max-width:900px){#intBox .grid2{grid-template-columns:minmax(0,1fr)!important}}

@@ -39,7 +39,8 @@ export const config = {
   demoPassword: 'Demo2026senha',
 
   b1: {
-    mode: env.B1_MODE || 'mock', // mock | servicelayer
+    // mock | servicelayer. Em produção o padrão é o SAP B1 real; os dados podem vir daqui ou da tela Integração SAP B1 › Conexão.
+    mode: env.B1_MODE || (production ? 'servicelayer' : 'mock'),
     url: env.B1_SL_URL || '',
     company: env.B1_COMPANY_DB || '',
     user: env.B1_USER || '',
@@ -61,8 +62,6 @@ export function validateConfig(c = config) {
     if (c.b1.mode === 'mock') errors.push('B1_MODE=mock não é permitido em produção.');
     if (!c.session.secure) errors.push('COOKIE_SECURE deve ser true em produção.');
   }
-  if (c.b1.mode === 'servicelayer') {
-    for (const k of ['url', 'company', 'user', 'password']) if (!c.b1[k]) errors.push(`Configuração B1 ausente: ${k}.`);
-  }
+  // Dados do Service Layer faltando não impedem a subida: o sistema abre em "não configurado" e a tela de conexão pede o que falta.
   return errors;
 }

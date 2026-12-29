@@ -12,7 +12,16 @@ export function createConfigService({ repos, audit }) {
   /* ---- módulos: cache curto para o bloqueio de rotas (lido a cada requisição de módulo) ---- */
   let cache = { at: 0, set: null };
   async function ativos() {
-    if (!cache.set || Date.now() - cache.at > 20000) cache = { at: Date.now(), set: modulosAtivos(await cfg()) };
+    if (!cache.set || Date.now() - cache.at > 20000) {
+      let c;
+      try {
+        c = await cfg();
+      } catch (e) {
+        if (!e.b1NaoConfigurado) throw e;
+        return new Set(MODULOS.map((m) => m.id)); // B1 ainda não configurado: não bloqueia; cada tela mostra o aviso
+      }
+      cache = { at: Date.now(), set: modulosAtivos(c) };
+    }
     return cache.set;
   }
   const invalidar = () => {
