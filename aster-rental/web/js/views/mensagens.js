@@ -5,7 +5,7 @@ import { filtro } from '../state.js';
 
 const EV = { PESQUISA: 'Pesquisa de satisfação', FATURA: 'Fatura emitida', CHAMADO: 'Chamado aberto', RESERVA: 'Reserva confirmada', RECIBO: 'Recibo da locação', TESTE: 'Teste de envio' };
 const CANAL = { EMA: 'E-mail', WPP: 'WhatsApp' };
-const ST = { SIM: ['Simulado', 'b-LOC'], ENV: ['Enviado', 'b-CON'], ERR: ['Erro', 'p-URG'] };
+const ST = { SIM: ['Simulado', 'b-LOC'], ENV: ['Enviado', 'b-CON'], ERR: ['Com erro', 'p-URG'] };
 
 export async function render(root, _p, c) {
   const f = filtro('mensagens', { evento: '', canal: '', status: '' });
