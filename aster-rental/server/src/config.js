@@ -14,6 +14,8 @@ export const config = {
   production,
   host: env.HOST || '0.0.0.0',
   port: int(env.PORT, 3000),
+  // requisições por minuto por endereço; no teste de carga, suba para não medir o limitador
+  rateLimitMax: int(env.RATE_LIMIT_MAX, 600),
   logLevel: env.LOG_LEVEL || (production ? 'info' : 'warn'),
 
   // Banco interno do Áster Rental (usuários, sessões, auditoria, tarefas). Os dados de negócio ficam no B1.

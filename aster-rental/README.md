@@ -92,10 +92,15 @@ Para gerar os arquivos publicados: `npm run build-demo` (saída em `dist-demo/`,
 npm test
 ```
 
-São 27 testes: os exemplos numéricos do motor de cobrança (casos A a F do documento de arquitetura),
-filtros OData e `$batch`, e o fluxo da API (login, bloqueio por tentativas, perfis, CSRF, contrato,
-entrega com idempotência, leitura, faturamento sem duplicidade, liberação, concorrência, manutenção,
-multas, lote em segundo plano, auditoria e instalador).
+São 82 testes: os exemplos numéricos do motor de cobrança, filtros OData e `$batch`, o fluxo da API (login, bloqueio,
+perfis, CSRF, contrato, entrega com idempotência, leitura, faturamento sem duplicidade, conferência, alçada por filial),
+pós-venda, portal (financeiro, boleto e 2ª via), integração com o B1 (séries, anexos), varejo (acordos, pedágio, avisos)
+e o instalador.
+
+**Teste de carga e homologação:** `node scripts/carga.mjs --url ... --usuarios 20 --minutos 10 --senha ...` (só leituras;
+mostra p50/p95/p99 por tela e sai com erro se a meta de p95 não for atingida). O roteiro completo de homologação, com casos,
+conferência nas telas do B1 e critérios de aceite, está em `docs/proximas-etapas/05-homologacao.md`. No servidor, durante o
+teste, use `RATE_LIMIT_MAX` alto: o limitador é por endereço.
 
 ## Implantação
 

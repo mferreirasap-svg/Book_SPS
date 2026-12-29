@@ -83,7 +83,7 @@ export async function buildApp(cfg, { b1Client, db: dbOverride } = {}) {
     hsts: cfg.production ? { maxAge: 31536000, includeSubDomains: true } : false,
     crossOriginEmbedderPolicy: false,
   });
-  await app.register(rateLimit, { max: 600, timeWindow: '1 minute', allowList: () => !cfg.production && cfg.nodeEnv === 'test' });
+  await app.register(rateLimit, { max: cfg.rateLimitMax || 600, timeWindow: '1 minute', allowList: () => !cfg.production && cfg.nodeEnv === 'test' });
 
   app.addHook('onSend', async (req, reply) => {
     reply.header('x-request-id', req.id);
