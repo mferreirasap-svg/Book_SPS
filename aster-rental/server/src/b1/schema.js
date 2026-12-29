@@ -1,7 +1,7 @@
 // Estruturas do Áster Rental no SAP B1: tabelas (UDT), campos (UDF) e objetos (UDO).
 // O instalador cria tudo pela Service Layer. Ao mudar algo aqui, incremente SCHEMA_VERSION.
 
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 export const SET = {
   ATV: 'SPSLATV',
@@ -36,6 +36,7 @@ export const SET = {
   TA1: 'U_SPS_LTA1',
   ADI: 'U_SPS_LADI',
   TRL: 'U_SPS_LTRL',
+  ACO: 'U_SPS_LACO',
   RES: 'SPSLRES',
   RAC: 'SPSLRAC',
 };
@@ -358,7 +359,7 @@ SCHEMA.fields['@SPS_LCHK'] = [F('Uso', 'A', 'Onde é usado', { size: 3, vv: { MO
     ['SPS_LTAR', 'Varejo - Tarifário', 'bott_NoObject'], ['SPS_LTA1', 'Varejo - Tarifas por categoria', 'bott_NoObject'], ['SPS_LADI', 'Varejo - Adicionais', 'bott_NoObject'],
     ['SPS_LTRL', 'Varejo - Devolução entre lojas', 'bott_NoObject'], ['SPS_LRES', 'Varejo - Reservas', 'bott_Document'], ['SPS_LRE1', 'Varejo - Adicionais da reserva', 'bott_DocumentLines'],
     ['SPS_LRAC', 'Varejo - Contratos', 'bott_Document'], ['SPS_LRA1', 'Varejo - Condutores', 'bott_DocumentLines'], ['SPS_LRA2', 'Varejo - Cobranças', 'bott_DocumentLines'],
-    ['SPS_LRA3', 'Varejo - Pagamentos', 'bott_DocumentLines']]) SCHEMA.tables.push({ TableName, TableDescription, TableType });
+    ['SPS_LRA3', 'Varejo - Pagamentos', 'bott_DocumentLines'], ['SPS_LACO', 'Varejo - Acordos corporativos', 'bott_NoObject']]) SCHEMA.tables.push({ TableName, TableDescription, TableType });
   Object.assign(SCHEMA.fields, {
     '@SPS_LLOJ': [F('Filial', 'N', 'Filial (BPLId)'), F('Deposito', 'A', 'Depósito', { size: 8 }), F('Endereco', 'A', 'Endereço', { size: 150 }), F('Cidade', 'A', 'Cidade', { size: 50 }),
       F('UF', 'A', 'UF', { size: 2 }), F('Fone', 'A', 'Telefone', { size: 30 }), F('Horario', 'A', 'Horário', { size: 100 }), F('Aeroporto', 'A', 'Aeroporto', { size: 1, vv: SN }),
@@ -374,6 +375,8 @@ SCHEMA.fields['@SPS_LCHK'] = [F('Uso', 'A', 'Onde é usado', { size: 3, vv: { MO
       F('HoraExtra', 'P', 'Hora extra')],
     '@SPS_LADI': [F('Tipo', 'A', 'Tipo', { size: 4 }), F('Cobranca', 'A', 'Cobrança', { size: 3 }), F('Valor', 'P', 'Valor'), F('Teto', 'P', 'Teto por locação'), F('Franquia', 'S', 'Franquia (proteção)'),
       F('Obrig', 'A', 'Obrigatório', { size: 1, vv: SN }), F('ItemCode', 'A', 'Item de faturamento', { size: 50 }), F('Ativo', 'A', 'Ativo', { size: 1, vv: SN, def: 'S' })],
+    '@SPS_LACO': [F('CardCode', 'A', 'Empresa (cliente SAP)', { size: 15 }), F('Faturamento', 'A', 'Faturamento', { size: 3, vv: { MEN: 'Fatura mensal', BAL: 'Paga no balcão' }, def: 'MEN' }),
+      F('Garantia', 'A', 'Exige garantia', { size: 1, vv: SN, def: 'N' }), F('Prazo', 'N', 'Prazo de vencimento (dias)'), F('Ativo', 'A', 'Ativo', { size: 1, vv: SN, def: 'S' })],
     '@SPS_LTRL': [F('LojaOrig', 'A', 'Loja de retirada', { size: 20 }), F('LojaDest', 'A', 'Loja de devolução', { size: 20 }), F('Valor', 'P', 'Taxa'), F('Permitido', 'A', 'Permitido', { size: 1, vv: SN, def: 'S' })],
     '@SPS_LRES': [F('CardCode', 'A', 'Cliente', { size: 15 }), F('Nome', 'A', 'Nome', { size: 100 }), F('Doc', 'A', 'CPF/CNPJ', { size: 20 }), F('Email', 'A', 'E-mail', { size: 100 }),
       F('Fone', 'A', 'Telefone', { size: 30 }), F('Canal', 'A', 'Canal', { size: 3 }), F('Categoria', 'A', 'Categoria', { size: 20 }), F('LojaRet', 'A', 'Loja de retirada', { size: 20 }),
@@ -390,7 +393,7 @@ SCHEMA.fields['@SPS_LCHK'] = [F('Uso', 'A', 'Onde é usado', { size: 3, vv: { MO
       F('Garantia', 'A', 'Garantia', { size: 3 }), F('GarValor', 'S', 'Valor da garantia'), F('PreAutId', 'A', 'Pré-autorização', { size: 60 }), F('PreAutSt', 'A', 'Situação da pré-autorização', { size: 3 }),
       F('ChkRet', 'T', 'Vistoria de retirada (JSON)'), F('ChkDev', 'T', 'Vistoria de devolução (JSON)'), F('FotosRet', 'T', 'Fotos da retirada'), F('FotosDev', 'T', 'Fotos da devolução'),
       F('Total', 'S', 'Total'), F('Desconto', 'S', 'Desconto'), F('Pago', 'S', 'Pago'), F('DocType', 'A', 'Documento', { size: 3 }), F('DocEntryB1', 'N', 'Documento no SAP'), F('DocNumB1', 'N', 'Número no SAP'),
-      F('Assinatura', 'T', 'Assinatura'), F('Status', 'A', 'Situação', { size: 3 }), F('Obs', 'A', 'Observação', { size: 254 }), F('Versao', 'N', 'Versão')],
+      F('Acordo', 'A', 'Acordo corporativo', { size: 30 }), F('Assinatura', 'T', 'Assinatura'), F('Status', 'A', 'Situação', { size: 3 }), F('Obs', 'A', 'Observação', { size: 254 }), F('Versao', 'N', 'Versão')],
     '@SPS_LRA1': [F('Nome', 'A', 'Nome', { size: 100 }), F('Doc', 'A', 'CPF', { size: 20 }), F('DtNasc', 'D', 'Nascimento'), F('CNH', 'A', 'CNH', { size: 20 }), F('CnhCat', 'A', 'Categoria', { size: 2 }),
       F('CnhVal', 'D', 'Validade da CNH'), F('CnhPrim', 'D', 'Primeira habilitação'), F('Principal', 'A', 'Principal', { size: 1, vv: SN })],
     '@SPS_LRA2': [F('Tipo', 'A', 'Tipo', { size: 4 }), F('Descr', 'A', 'Descrição', { size: 150 }), F('Qtd', 'M', 'Quantidade'), F('Preco', 'P', 'Preço'), F('Total', 'S', 'Total'),

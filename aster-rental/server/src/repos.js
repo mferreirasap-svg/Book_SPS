@@ -271,7 +271,7 @@ export function createRepos(sl) {
   const udtAll = (set) => ({ ...udt(set), remove: (code) => sl.request('DELETE', `${set}${key(code)}`) });
   const varejo = {
     lojas: udtAll(SET.LOJ), categorias: udtAll(SET.CAT), tarifas: udtAll(SET.TAR), tarifasLinhas: udtAll(SET.TA1), adicionais: udtAll(SET.ADI),
-    taxas: udtAll(SET.TRL), reservas: docVarejo(SET.RES), contratos: docVarejo(SET.RAC),
+    taxas: udtAll(SET.TRL), acordos: udtAll(SET.ACO), reservas: docVarejo(SET.RES), contratos: docVarejo(SET.RAC),
   };
   const pendings = {
     ...udt(SET.PEN),

@@ -244,6 +244,12 @@ Módulo **VAR** (depende de veículos), ligado pelo segmento "Varejo de veículo
 - **Parâmetros por loja:** em Configurações › Parâmetros › Varejo, os parâmetros marcados podem ter valor próprio por loja (`NOME@LOJA`); vazio usa o geral.
 - **Multas:** a multa de um carro do varejo encontra a locação pela data e hora e traz o condutor principal com a CNH (para a indicação).
   "Repassar" emite na hora a nota da multa mais a taxa administrativa (`VAR_MULTA_TAXA`, item `VAR_ITEM_MULTA`) para o cliente no SAP B1.
+- **Acordos corporativos:** a empresa (cliente do SAP) tem tabela de preço própria e pode dispensar a garantia. Na retirada pelo acordo o cliente
+  do contrato é a empresa e o condutor é o funcionário. Com fatura mensal, o fechamento não cobra no balcão; em Contratos de varejo ›
+  Fatura mensal dos acordos sai uma nota por empresa no SAP B1, com uma linha por cobrança (contrato, placa e condutor). Estrutura `@SPS_LACO`.
+- **Painel:** com o varejo ligado, o painel ganha o bloco da loja (ocupação, diária média, receita por carro/dia, venda de proteções, não comparecimento,
+  carros parados em preparação — alerta `VAR_PREP_ALERTA_H` —, receita extra na devolução e equilíbrio entre lojas). Os carros do varejo saem
+  da ocupação da locação para empresas, e no segmento só varejo o painel mostra apenas o bloco do varejo.
 - **Gateway de pagamento:** em aberto (`VAR_GATEWAY`). O adaptador `SIMULADO` (`server/src/services/pagamentos.js`) aprova tudo, menos cartão final 0000;
   o adaptador real implementa `preAutorizar`, `capturar`, `cancelar`, `cobrarPix` e `devolverPix`.
 - Estruturas: `@SPS_LLOJ`, `@SPS_LCAT`, `@SPS_LTAR`/`@SPS_LTA1`, `@SPS_LADI`, `@SPS_LTRL`, UDOs `SPSLRES` (reserva) e `SPSLRAC` (contrato, com condutores,
@@ -290,5 +296,5 @@ Tela **Configuração › Integração SAP B1**:
 - Envio da fatura, do extrato e da pesquisa de satisfação por e-mail (hoje a pesquisa é gerada e o link pode ser copiado).
 - Pós-venda, próxima etapa: app do técnico offline, SLA em horário comercial, mapa com serviço de mapas licenciado e contrato de manutenção de equipamento do cliente.
 - Boleto/2ª via no portal, conforme o add-on bancário da Macromaq.
-- Varejo, fase 2: gateway de pagamento definido, reserva pelo site/app, multas e pedágio repassados ao cliente, acordos corporativos com faturamento mensal.
+- Varejo, fase 2: gateway de pagamento definido, reserva pelo site/app, pedágio repassado ao cliente.
 - Teste de carga, teste de invasão e homologação com cliente piloto.

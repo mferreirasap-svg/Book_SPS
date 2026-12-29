@@ -44,6 +44,15 @@ export function seedVarejo(sets, h) {
     }
   }
 
+  sets.U_SPS_LACO = [{ Code: 'SERRAZUL', Name: 'Mineração Serra Azul — viagens', U_CardCode: 'C0002', U_Faturamento: 'MEN', U_Garantia: 'N', U_Prazo: 30, U_Ativo: 'S' }];
+  sets.U_SPS_LTAR.push({ Code: 'CORP-SERRAZUL', Name: 'Acordo Serra Azul', U_Canal: '', U_Loja: '', U_CardCode: 'C0002', U_VigIni: `${ano}-01-01`, U_VigFim: `${Number(ano) + 1}-12-31`,
+    U_Prioridade: 1, U_Ativa: 'S' });
+  for (const [cat, [kml, sem, mes]] of Object.entries(precos)) {
+    const r = (v) => Math.round(v * 0.85 * 100) / 100;
+    sets.U_SPS_LTA1.push({ Code: `CORP-SERRAZUL-${cat}-KML`, Name: 'CORP-SERRAZUL', U_Tabela: 'CORP-SERRAZUL', U_Categoria: cat, U_Plano: 'KML', U_Diaria: r(kml), U_Semanal: r(sem),
+      U_Mensal: r(mes), U_KmDia: 0, U_VlrKm: 0, U_HoraExtra: 0 });
+  }
+
   sets.U_SPS_LADI = [
     ['PROT-BAS', 'Proteção básica do carro (franquia R$ 4.500)', 'PROT', 'DIA', 39.9, 0, 4500, 'S', 'SLOCV-PROT'],
     ['PROT-TOT', 'Proteção total (franquia R$ 1.500)', 'PROT', 'DIA', 69.9, 0, 1500, 'N', 'SLOCV-PROT'],

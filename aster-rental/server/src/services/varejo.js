@@ -5,7 +5,7 @@ import { SET, CFG_DEFAULTS, RE1, RA1, RA2, RA3 } from '../b1/schema.js';
 import { calcularLocacao, periodo } from '../domain/varejo/calculo.js';
 import { gatewayDe } from './pagamentos.js';
 import { validarFotos } from '../lib/fotos.js';
-import { badRequest, forbidden, notFound, conflict, agora, d10, round2 } from '../lib/util.js';
+import { badRequest, forbidden, notFound, conflict, agora, d10, round2, addDias, hoje } from '../lib/util.js';
 
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 const dt16 = (v) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : '');
@@ -31,9 +31,9 @@ export function createRetailService({ repos, audit, config }) {
   /* ================= cadastros ================= */
 
   async function cadastros() {
-    const [lojas, categorias, tarifas, linhas, adicionais, taxas] = await Promise.all([V.lojas.all(), V.categorias.all(), V.tarifas.all(), V.tarifasLinhas.all(),
-      V.adicionais.all(), V.taxas.all()]);
-    return { lojas, categorias: categorias.sort((a, b) => Number(a.U_Ordem) - Number(b.U_Ordem)), adicionais, taxas, canais: CANAIS,
+    const [lojas, categorias, tarifas, linhas, adicionais, taxas, acordos] = await Promise.all([V.lojas.all(), V.categorias.all(), V.tarifas.all(), V.tarifasLinhas.all(),
+      V.adicionais.all(), V.taxas.all(), V.acordos.all()]);
+    return { lojas, acordos, categorias: categorias.sort((a, b) => Number(a.U_Ordem) - Number(b.U_Ordem)), adicionais, taxas, canais: CANAIS,
       tarifas: tarifas.map((t) => ({ ...t, linhas: linhas.filter((l) => l.U_Tabela === t.Code) })) };
   }
 
@@ -43,6 +43,7 @@ export function createRetailService({ repos, audit, config }) {
       U_ItemDiaria: 50, U_Ativa: 'sn' },
     adicionais: { U_Tipo: 4, U_Cobranca: 3, U_Valor: 'n', U_Teto: 'n', U_Franquia: 'n', U_Obrig: 'sn', U_ItemCode: 50, U_Ativo: 'sn' },
     taxas: { U_LojaOrig: 20, U_LojaDest: 20, U_Valor: 'n', U_Permitido: 'sn' },
+    acordos: { U_CardCode: 15, U_Faturamento: 3, U_Garantia: 'sn', U_Prazo: 'n', U_Ativo: 'sn' },
   };
   async function salvarCadastro(req, tipo, input) {
     const campos = CAMPOS[tipo];
@@ -61,6 +62,11 @@ export function createRetailService({ repos, audit, config }) {
     }
     if (tipo === 'adicionais' && rec.U_Tipo && !['PROT', 'ACES', 'COND', 'TAXA'].includes(rec.U_Tipo)) throw badRequest('Tipo de adicional inválido.');
     if (tipo === 'adicionais' && rec.U_Cobranca && !['DIA', 'LOC'].includes(rec.U_Cobranca)) throw badRequest('Cobrança inválida (por diária ou por locação).');
+    if (tipo === 'acordos') {
+      if (!(await repos.partners.get(rec.U_CardCode))) throw badRequest('A empresa do acordo precisa ser um cliente cadastrado no SAP B1.');
+      if (rec.U_Faturamento && !['MEN', 'BAL'].includes(rec.U_Faturamento)) throw badRequest('Faturamento inválido (mensal ou no balcão).');
+      if (rec.U_Garantia === undefined) rec.U_Garantia = 'N';
+    }
     const repo = V[tipo];
     if (await repo.get(Code)) await repo.patch(Code, rec);
     else await repo.create({ Code, ...rec });
@@ -171,13 +177,22 @@ export function createRetailService({ repos, audit, config }) {
     const cat = await V.categorias.get(input.categoria);
     if (!cat || cat.U_Ativa === 'N') throw badRequest('Escolha a categoria.');
     const plano = input.plano === 'KMC' ? 'KMC' : 'KML';
-    const canal = CANAIS[input.canal] ? input.canal : 'BAL';
-    const { tabela, linha } = await escolherTarifa({ categoria: cat.Code, loja, canal, cardCode: input.cardCode, data: ret, plano });
+    const acordo = await acordoDe(input.acordo);
+    const canal = acordo ? 'COR' : CANAIS[input.canal] ? input.canal : 'BAL';
+    const cardCode = acordo ? acordo.U_CardCode : input.cardCode;
+    const { tabela, linha } = await escolherTarifa({ categoria: cat.Code, loja, canal, cardCode, data: ret, plano });
     const adicionais = await resolverAdicionais(input.adicionais);
     const taxa = await taxaRetorno(c0, loja, lojaDev);
     const calc = calcularLocacao({ ret, dev, tarifa: linha, categoria: cat, adicionais, params: paramsCalculo(c0, loja), taxaRetorno: taxa });
-    return { loja, lojaDev, ret, dev, categoria: cat, plano, canal, tabela: { Code: tabela.Code, Name: tabela.Name }, tarifa: linha, adicionais, ...calc,
-      garantia: Number(cat.U_Garantia) || 0 };
+    return { loja, lojaDev, ret, dev, categoria: cat, plano, canal, acordo: acordo ? { Code: acordo.Code, Name: acordo.Name, U_Garantia: acordo.U_Garantia } : null, tabela: { Code: tabela.Code, Name: tabela.Name }, tarifa: linha, adicionais, ...calc,
+      garantia: acordo && acordo.U_Garantia !== 'S' ? 0 : Number(cat.U_Garantia) || 0 };
+  }
+
+  async function acordoDe(code) {
+    if (!code) return null;
+    const a = await V.acordos.get(code);
+    if (!a || a.U_Ativo === 'N') throw badRequest('Acordo corporativo não encontrado ou inativo.');
+    return a;
   }
 
   /* ================= reservas ================= */
@@ -189,7 +204,7 @@ export function createRetailService({ repos, audit, config }) {
     if (!str(input.fone, 30) && !str(input.email, 100)) throw badRequest('Informe telefone ou e-mail para contato.');
     const disp = (await disponibilidade({ loja: q.loja, categoria: q.categoria.Code, ret: q.ret, dev: q.dev }))[0];
     if (!disp || disp.livres < 1) throw conflict(`Sem ${q.categoria.Name} disponível nesta loja e período. Ofereça outra categoria ou outra loja.`);
-    const bp = input.cardCode ? await repos.partners.get(input.cardCode) : null;
+    const bp = q.acordo ? await repos.partners.get((await acordoDe(q.acordo.Code)).U_CardCode) : input.cardCode ? await repos.partners.get(input.cardCode) : null;
     const rec = {
       U_CardCode: bp?.CardCode || '', U_Nome: nome || bp?.CardName || '', U_Doc: str(input.doc, 20), U_Email: str(input.email, 100), U_Fone: str(input.fone, 30),
       U_Canal: q.canal, U_Categoria: q.categoria.Code, U_LojaRet: q.loja, U_DtRet: q.ret, U_LojaDev: q.lojaDev, U_DtDev: q.dev, U_Tarifa: q.tabela.Code, U_Plano: q.plano,
@@ -273,12 +288,16 @@ export function createRetailService({ repos, audit, config }) {
     if (input.reserva && (!res || res.U_Status !== 'CNF')) throw badRequest('Reserva não encontrada ou não está confirmada.');
     const base = res ? { lojaRet: res.U_LojaRet, lojaDev: res.U_LojaDev, categoria: res.U_Categoria, plano: res.U_Plano, canal: res.U_Canal,
       adicionais: res[RE1].map((a) => ({ code: a.U_Adicional, qtd: a.U_Qtd })) } : {};
-    const dados = { ...base, ...input, adicionais: input.adicionais ?? base.adicionais };
+    const acordos = await V.acordos.all();
+    const acordoRes = res?.U_Canal === 'COR' ? acordos.find((a) => a.U_CardCode === res.U_CardCode && a.U_Ativo !== 'N') : null;
+    const dados = { ...base, ...input, acordo: input.acordo || acordoRes?.Code || '', adicionais: input.adicionais ?? base.adicionais };
     const ret = dt16(input.dtRet) || agora();
     const devPrev = dt16(input.dtDevPrev) || res?.U_DtDev;
     const q = await cotar({ ...dados, dtRet: ret, dtDev: devPrev, cardCode: input.cardCode || res?.U_CardCode });
     const cat = q.categoria;
-    const bp = await clienteDoBalcao(req, { cardCode: input.cardCode || res?.U_CardCode, cliente: input.cliente });
+    const acordo = q.acordo ? await acordoDe(q.acordo.Code) : null;
+    // no acordo o cliente é a empresa; quem dirige são os condutores (funcionários)
+    const bp = await clienteDoBalcao(req, { cardCode: acordo ? acordo.U_CardCode : input.cardCode || res?.U_CardCode, cliente: input.cliente });
     const condutores = validarCondutores(c0, cat, input.condutores, ret, devPrev);
 
     // carro: no pátio da loja, liberado; da categoria reservada ou acima (upgrade sem custo, se permitido)
@@ -295,15 +314,18 @@ export function createRetailService({ repos, audit, config }) {
     const chk = await vistoria(at.U_Tipo, at.U_Familia, input.checklist, fotos);
     if (input.assinatura && !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(input.assinatura)) throw badRequest('Assinatura em formato inválido.');
 
-    // garantia
+    // garantia (o acordo corporativo pode dispensar)
     const formas = String(par(c0, 'VAR_GARANTIA_FORMAS', q.loja)).split(';');
-    const forma = input.garantia?.forma;
-    if (!formas.includes(forma)) throw badRequest(`Escolha a garantia: ${formas.map((f) => ({ CAR: 'cartão', PIX: 'PIX' }[f])).join(' ou ')}.`);
+    const semGarantia = acordo && acordo.U_Garantia !== 'S';
+    const forma = semGarantia ? 'ACO' : input.garantia?.forma;
+    if (!semGarantia && !formas.includes(forma)) throw badRequest(`Escolha a garantia: ${formas.map((f) => ({ CAR: 'cartão', PIX: 'PIX' }[f])).join(' ou ')}.`);
     const gw = gatewayDe(c0);
     const valorGar = q.garantia;
     const pagamentos = [];
     let preAut = { id: '', st: '' };
-    if (forma === 'CAR') {
+    if (semGarantia) {
+      /* empresa responde pelo contrato */
+    } else if (forma === 'CAR') {
       const r = await gw.preAutorizar({ valor: valorGar, cartao: input.garantia.cartao });
       if (!r.ok) throw badRequest(r.motivo || 'Pré-autorização negada.');
       preAut = { id: r.transId, st: 'OK' };
@@ -318,7 +340,7 @@ export function createRetailService({ repos, audit, config }) {
       U_DtDevPrev: devPrev, U_LojaDev: '', U_DtDev: '', U_Categoria: cat.Code, U_CatCarro: at.U_CatVar, U_Ativo: at.Code, U_Placa: at.U_Placa || '',
       U_KmRet: Number(at.U_Medidor) || 0, U_KmDev: 0, U_CombRet: combRet, U_CombDev: 0, U_Tarifa: q.tabela.Code, U_Plano: q.plano, U_Adicionais: codigosAdicionais(q.adicionais),
       U_Garantia: forma, U_GarValor: valorGar, U_PreAutId: preAut.id, U_PreAutSt: preAut.st, U_ChkRet: chk, U_ChkDev: '', U_FotosRet: JSON.stringify(fotos), U_FotosDev: '[]',
-      U_Total: q.total, U_Desconto: 0, U_Pago: 0, U_DocType: '', U_DocEntryB1: 0, U_DocNumB1: 0, U_Assinatura: input.assinatura || '', U_Status: 'ABE', U_Obs: str(input.obs, 254),
+      U_Total: q.total, U_Desconto: 0, U_Pago: 0, U_DocType: '', U_DocEntryB1: 0, U_DocNumB1: 0, U_Acordo: acordo ? acordo.Code : '', U_Assinatura: input.assinatura || '', U_Status: 'ABE', U_Obs: str(input.obs, 254),
       [RA1]: condutores, [RA2]: [], [RA3]: pagamentos,
     };
     const rac = await V.contratos.create(rec);
@@ -380,6 +402,23 @@ export function createRetailService({ repos, audit, config }) {
     if (pct > 0 && !str(input.motivo, 200)) throw badRequest('Informe o motivo do desconto.');
     const desconto = round2((bruto * pct) / 100);
     const total = round2(bruto - desconto);
+    const acordo = r.U_Acordo ? await V.acordos.get(r.U_Acordo) : null;
+    if (acordo?.U_Faturamento === 'MEN' || (acordo && r.U_Garantia === 'ACO')) {
+      // acordo corporativo: devolve a garantia (se houve) e o contrato espera a fatura mensal da empresa
+      const gw0 = gatewayDe(c0);
+      const pg = [];
+      if (r.U_Garantia === 'CAR' && r.U_PreAutId) {
+        await gw0.cancelar({ transId: r.U_PreAutId });
+        pg.push({ U_Data: agora(), U_Forma: 'CAR', U_Tipo: 'CANC', U_Valor: Number(r.U_GarValor), U_TransId: r.U_PreAutId, U_Status: 'OK', U_DocB1: 0 });
+      } else if (r.U_Garantia === 'PIX' && Number(r.U_GarValor)) {
+        const dv = await gw0.devolverPix({ transId: r[RA3][0]?.U_TransId, valor: Number(r.U_GarValor) });
+        pg.push({ U_Data: agora(), U_Forma: 'PIX', U_Tipo: 'DEVCAU', U_Valor: Number(r.U_GarValor), U_TransId: dv.transId, U_Status: 'OK', U_DocB1: 0 });
+      }
+      await V.contratos.update(id, { U_Total: total, U_Desconto: desconto, U_Pago: 0, U_DocType: 'MEN', U_DocEntryB1: 0, U_DocNumB1: 0, U_Status: 'FEC',
+        U_Obs: pct ? `Desconto ${pct}%: ${str(input.motivo, 200)}` : r.U_Obs, ...(pg.length ? { [RA3]: pg } : {}) }, r.U_Versao);
+      audit.record(req, { action: 'fechar_acordo', entity: 'varejo_contrato', id, after: { bruto, desconto, total, acordo: r.U_Acordo } });
+      return { ...(await contrato(id)), aviso: `Sem cobrança no balcão: entra na fatura mensal do acordo ${acordo?.Name || r.U_Acordo}.` };
+    }
     const gw = gatewayDe(c0);
     const pagamentos = [];
     const pago = { valor: 0, forma: r.U_Garantia, transId: '' };
@@ -534,6 +573,47 @@ export function createRetailService({ repos, audit, config }) {
     };
   }
 
+  /**
+   * Fatura mensal dos acordos corporativos: junta os contratos fechados do acordo até o fim da competência que ainda não foram faturados
+   * e emite uma nota por empresa no SAP B1 (uma linha por cobrança, identificando a locação, a placa e o condutor).
+   */
+  async function faturaAcordos(req, { comp, gerar = false } = {}) {
+    const c = /^\d{6}$/.test(String(comp || '')) ? String(comp) : hoje().slice(0, 7).replace('-', '');
+    const fim = new Date(Date.UTC(Number(c.slice(0, 4)), Number(c.slice(4)), 0)).toISOString().slice(0, 10); // último dia da competência
+    const [acordos, racs, lojas] = await Promise.all([V.acordos.all(), V.contratos.all(), V.lojas.all()]);
+    const out = [];
+    for (const a of acordos.filter((x) => x.U_Faturamento === 'MEN')) {
+      const lista = racs.filter((r) => r.U_Acordo === a.Code && r.U_Status === 'FEC' && r.U_DocType === 'MEN' && !Number(r.U_DocEntryB1) && d10(r.U_DtDev) <= fim)
+        .sort((x, y) => (x.U_DtDev < y.U_DtDev ? -1 : 1));
+      if (!lista.length) continue;
+      const bp = await repos.partners.get(a.U_CardCode);
+      const item = { acordo: a.Code, nome: a.Name, CardCode: a.U_CardCode, CardName: bp?.CardName || '', contratos: lista.map((r) => ({ DocEntry: r.DocEntry, DocNum: r.DocNum,
+        U_Placa: r.U_Placa, condutor: (r[RA1] || [])[0]?.U_Nome || '', U_DtRet: r.U_DtRet, U_DtDev: r.U_DtDev, U_Total: Number(r.U_Total) })),
+      total: round2(lista.reduce((s, r) => s + Number(r.U_Total), 0)) };
+      if (gerar) {
+        const linhas = lista.flatMap((r) => {
+          const bruto = (r[RA2] || []).reduce((s, l) => s + Number(l.U_Total), 0);
+          const fator = bruto ? Number(r.U_Total) / bruto : 1;
+          const cond = (r[RA1] || [])[0]?.U_Nome || '';
+          return (r[RA2] || []).map((l) => ({ ItemCode: l.U_ItemCode, Quantity: Number(l.U_Qtd), UnitPrice: round2(Number(l.U_Preco) * fator),
+            FreeText: `Loc. ${r.DocNum} ${r.U_Placa} ${cond}: ${l.U_Descr}`.slice(0, 100) }));
+        });
+        const loja = lojas.find((l) => l.Code === lista[0].U_LojaRet);
+        const doc = await sl.request('POST', 'Invoices', { CardCode: a.U_CardCode, DocDate: hoje(), DocDueDate: addDias(hoje(), Number(a.U_Prazo) || 30),
+          Comments: `Acordo ${a.Name} — locações de varejo até ${fim.split('-').reverse().join('/')} (${lista.length} contrato(s))`.slice(0, 254),
+          ...(Number(loja?.U_Filial) ? { BPL_IDAssignedToInvoice: Number(loja.U_Filial) } : {}), DocumentLines: linhas });
+        for (const r of lista) {
+          const atual = await V.contratos.get(r.DocEntry);
+          await V.contratos.update(r.DocEntry, { U_DocEntryB1: doc.DocEntry, U_DocNumB1: doc.DocNum }, atual.U_Versao);
+        }
+        audit.record(req, { action: 'fatura_acordo', entity: 'varejo_acordo', id: a.Code, after: { comp: c, nota: doc.DocNum, contratos: lista.length, total: item.total } });
+        item.nota = doc.DocNum;
+      }
+      out.push(item);
+    }
+    return { comp: c, ate: fim, acordos: out };
+  }
+
   /** Quadro da loja: retiradas e devoluções do dia, atrasados, contratos a fechar e a frota por situação. */
   async function quadro({ loja, data }) {
     const dia = d10(data) || agora().slice(0, 10);
@@ -555,5 +635,5 @@ export function createRetailService({ repos, audit, config }) {
   }
 
   return { cadastros, salvarCadastro, salvarTarifa, escolherTarifa, disponibilidade, cotar, reservar, reservas, cancelarReserva, retirar, devolver, fechar,
-    liberarCarro, contrato, contratos, quadro, indicadores, CANAIS };
+    liberarCarro, contrato, contratos, quadro, indicadores, faturaAcordos, CANAIS };
 }

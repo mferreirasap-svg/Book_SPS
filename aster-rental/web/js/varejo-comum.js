@@ -121,7 +121,9 @@ export async function abrirRetirada({ cad, loja, reserva = null, onDone }) {
     categoria: reserva?.U_Categoria || cad.categorias[0]?.Code, plano: reserva?.U_Plano || 'KML', lojaDev: reserva?.U_LojaDev || loja,
     dtDev: reserva?.U_DtDev || addHoras(agoraLocal(), 72), ad: Object.fromEntries((reserva?.SPS_LRE1Collection || []).map((a) => [a.U_Adicional, a.U_Qtd])),
     condutores: [{ nome: reserva?.U_Nome || '', doc: reserva?.U_Doc || '' }], fotos: [], ativo: '', garantia: 'CAR',
+    acordo: reserva?.U_Canal === 'COR' ? (cad.acordos || []).find((a) => a.U_CardCode === reserva.U_CardCode)?.Code || '' : '',
   };
+  const acordoAtual = () => (cad.acordos || []).find((a) => a.Code === F.acordo);
   const m = modal('<div class="empty">Carregando…</div>', { largo: true });
   const carros = () => {
     const ordem = Number(cats[F.categoria]?.U_Ordem) || 0;
@@ -142,10 +144,12 @@ export async function abrirRetirada({ cad, loja, reserva = null, onDone }) {
     const car = lista.find((a) => a.Code === F.ativo);
     m.innerHTML = `<h2>Retirada — ${esc(cad.lojas.find((l) => l.Code === loja)?.Name || loja)}${reserva ? ` · reserva ${reserva.DocNum}` : ' · sem reserva'}</h2>
     <div class="ret-grid"><div>
-      <h3>Cliente</h3><div class="grid">
+      <h3>Cliente</h3>${(cad.acordos || []).some((a) => a.U_Ativo !== 'N') ? `<div class="grid"><div class="span2"><label>Acordo corporativo</label><select id="rAcordo"><option value="">Nenhum — cliente pessoa física ou empresa avulsa</option>
+        ${cad.acordos.filter((a) => a.U_Ativo !== 'N').map((a) => `<option value="${esc(a.Code)}" ${F.acordo === a.Code ? 'selected' : ''}>${esc(a.Name)}</option>`).join('')}</select></div></div>` : ''}
+      ${acordoAtual() ? `<p class="msg ok">Cliente: <b>${esc(acordoAtual().Name)}</b> (${esc(acordoAtual().U_CardCode)}). Preço da tabela do acordo; ${acordoAtual().U_Faturamento === 'MEN' ? 'sem cobrança no balcão: entra na fatura mensal da empresa' : 'pago no balcão'}. Informe abaixo o funcionário que vai dirigir.</p>` : `<div class="grid">
         <div class="span2"><label>Nome</label><input id="rNome" value="${esc(reserva?.U_Nome || '')}"></div><div><label>CPF ou CNPJ</label><input id="rDoc" value="${esc(reserva?.U_Doc || '')}"></div>
         <div><label>Nascimento</label><input type="date" id="rNasc"></div><div><label>E-mail</label><input id="rMail" type="email" value="${esc(reserva?.U_Email || '')}"></div>
-        <div><label>Telefone</label><input id="rFone" value="${esc(reserva?.U_Fone || '')}"></div></div>
+        <div><label>Telefone</label><input id="rFone" value="${esc(reserva?.U_Fone || '')}"></div></div>`}
       <h3>Locação</h3><div class="grid">
         <div><label>Categoria</label><select id="rCat" ${reserva ? 'disabled' : ''}>${cad.categorias.map((c) => `<option value="${esc(c.Code)}" ${c.Code === F.categoria ? 'selected' : ''}>${esc(c.Name)}</option>`).join('')}</select></div>
         <div><label>Plano de km</label><select id="rPlano">${Object.entries(PLANOS).map(([k, t]) => `<option value="${k}" ${F.plano === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
@@ -158,10 +162,10 @@ export async function abrirRetirada({ cad, loja, reserva = null, onDone }) {
         <div><label>Hodômetro</label><input value="${car ? num(car.U_Medidor, 0) : ''}" disabled></div><div><label>Combustível</label><select id="rComb">${tanqueOpts(8)}</select></div></div>
       <h3>Vistoria de saída</h3><div id="rVist">${car ? await vistoriaHtml(car.U_Familia, 'rv', F.fotos) : '<p class="sub">Escolha o carro.</p>'}</div>
       <h3>Fotos</h3><div class="fotos" id="rFotos"></div>
-      <h3>Garantia</h3><div class="grid">
+      <h3>Garantia</h3>${acordoAtual() && acordoAtual().U_Garantia !== 'S' ? '<p class="sub">Dispensada pelo acordo corporativo: a empresa responde pelo contrato.</p>' : `<div class="grid">
         <div><label>Forma</label><select id="rGar"><option value="CAR" ${F.garantia === 'CAR' ? 'selected' : ''}>Cartão de crédito (pré-autorização)</option><option value="PIX" ${F.garantia === 'PIX' ? 'selected' : ''}>PIX (caução)</option></select></div>
         ${F.garantia === 'CAR' ? '<div><label>Bandeira</label><select id="rBand"><option>Visa</option><option>Mastercard</option><option>Elo</option><option>Amex</option></select></div><div><label>4 últimos dígitos</label><input id="rFinal" maxlength="4" inputmode="numeric" placeholder="4242" class="w80"></div>' : ''}
-      </div><p class="sub">O número do cartão é digitado na maquininha do gateway; o Áster guarda só a transação. Gateway em definição: nesta demonstração a pré-autorização é simulada (final 0000 simula recusa).</p>
+      </div><p class="sub">O número do cartão é digitado na maquininha do gateway; o Áster guarda só a transação. Gateway em definição: nesta demonstração a pré-autorização é simulada (final 0000 simula recusa).</p>`}
       <h3>Assinatura do cliente</h3><canvas class="sig" id="rSig" width="1040" height="320"></canvas>
     </div>
     <aside class="ret-resumo"><h3>Resumo</h3><div id="rCot"><div class="sub">Calculando…</div></div></aside></div>
@@ -175,10 +179,10 @@ export async function abrirRetirada({ cad, loja, reserva = null, onDone }) {
     if (!$('#rCot', m)) return; // janela já fechada
     try {
       const c = await post('/var/cotacao', { categoria: F.categoria, plano: F.plano, lojaRet: loja, lojaDev: F.lojaDev, dtRet: agoraLocal(), dtDev: F.dtDev,
-        adicionais: lerAdicionais(m), canal: reserva?.U_Canal || 'BAL' });
+        adicionais: lerAdicionais(m), canal: reserva?.U_Canal || 'BAL', acordo: F.acordo });
       if (!$('#rCot', m)) return;
       $('#rCot', m).innerHTML = `<p class="sub">${esc(c.tabela.Name)} · ${c.dias} diária(s)${c.horasExtras ? ` + ${c.horasExtras} h` : ''}</p>${tabelaCobrancas(c.linhas, c.total, { compacta: true })}
-        <p>Garantia: <b>${brl(c.garantia)}</b></p>${reserva ? `<p class="sub">Previsto na reserva: ${brl(reserva.U_ValorPrev)}</p>` : ''}`;
+        <p>Garantia: <b>${c.acordo && c.acordo.U_Garantia !== 'S' ? 'dispensada pelo acordo' : brl(c.garantia)}</b></p>${reserva ? `<p class="sub">Previsto na reserva: ${brl(reserva.U_ValorPrev)}</p>` : ''}`;
     } catch (e) {
       if ($('#rCot', m)) $('#rCot', m).innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
     }
@@ -186,11 +190,12 @@ export async function abrirRetirada({ cad, loja, reserva = null, onDone }) {
   await desenhar();
   m.onchange = async (e) => {
     const id = e.target.id;
-    if (id === 'rCat' || id === 'rAtivo' || id === 'rGar') {
+    if (id === 'rCat' || id === 'rAtivo' || id === 'rGar' || id === 'rAcordo') {
       lerCond();
       F.categoria = $('#rCat', m).value;
       F.ativo = $('#rAtivo', m).value;
-      F.garantia = $('#rGar', m).value;
+      F.garantia = $('#rGar', m)?.value || F.garantia;
+      if (id === 'rAcordo') F.acordo = e.target.value;
       F.ad = Object.fromEntries(lerAdicionais(m).split(';').filter(Boolean).map((x) => x.split(':')));
       return desenhar();
     }
@@ -223,9 +228,9 @@ export async function abrirRetirada({ cad, loja, reserva = null, onDone }) {
     lerCond();
     const principal = F.condutores[0];
     const body = {
-      reserva: reserva?.DocEntry, categoria: F.categoria, plano: F.plano, lojaRet: loja, lojaDev: F.lojaDev, dtDevPrev: F.dtDev, canal: reserva?.U_Canal || 'BAL',
+      reserva: reserva?.DocEntry, categoria: F.categoria, plano: F.plano, lojaRet: loja, lojaDev: F.lojaDev, dtDevPrev: F.dtDev, canal: reserva?.U_Canal || 'BAL', acordo: F.acordo,
       adicionais: lerAdicionais(m), ativo: $('#rAtivo', m).value, combRet: Number($('#rComb', m).value),
-      cliente: { nome: $('#rNome', m).value || principal.nome, doc: $('#rDoc', m).value, dtNasc: $('#rNasc', m).value, email: $('#rMail', m).value, fone: $('#rFone', m).value },
+      cliente: F.acordo ? undefined : { nome: $('#rNome', m).value || principal.nome, doc: $('#rDoc', m).value, dtNasc: $('#rNasc', m).value, email: $('#rMail', m).value, fone: $('#rFone', m).value },
       condutores: F.condutores, checklist: lerVistoria($('#rVist', m)), fotos: F.fotos, assinatura: F.pad?.valor() || '',
       garantia: { forma: F.garantia, cartao: F.garantia === 'CAR' ? { bandeira: $('#rBand', m)?.value, final: $('#rFinal', m)?.value } : undefined },
     };
@@ -301,12 +306,12 @@ export async function abrirFechamento({ id, onDone }) {
     ${tabelaCobrancas(r.SPS_LRA2Collection, total)}
     <div class="grid"><div><label>Desconto (%)</label><input type="number" id="fDesc" min="0" max="100" step="0.5" value="0"></div>
       <div class="span2"><label>Motivo do desconto</label><input id="fMot" maxlength="200"></div></div>
-    <p id="fFinal"><b>A cobrar: ${brl(total)}</b> · ${r.U_Garantia === 'CAR' ? `captura no cartão pré-autorizado (garantia de ${brl(r.U_GarValor)})` : `caução PIX de ${brl(r.U_GarValor)}: a diferença é cobrada ou devolvida`}</p>
+    <p id="fFinal"><b>${r.U_Acordo ? 'Total' : 'A cobrar'}: ${brl(total)}</b> · ${r.U_Acordo ? `acordo corporativo: sem cobrança no balcão, entra na fatura mensal da empresa${r.U_Garantia !== 'ACO' ? ' e a garantia é liberada' : ''}` : r.U_Garantia === 'CAR' ? `captura no cartão pré-autorizado (garantia de ${brl(r.U_GarValor)})` : `caução PIX de ${brl(r.U_GarValor)}: a diferença é cobrada ou devolvida`}</p>
     <div id="fMsg"></div><div class="dlg-actions"><button type="button" data-x="0">Fechar depois</button><button type="button" class="primary" data-x="1">Cobrar e fechar</button></div>`, { largo: true });
   m.oninput = (e) => {
     if (e.target.id === 'fDesc') {
       const v = total * (1 - (Number(e.target.value) || 0) / 100);
-      $('#fFinal b', m).textContent = `A cobrar: ${brl(v)}`;
+      $('#fFinal b', m).textContent = `${r.U_Acordo ? 'Total' : 'A cobrar'}: ${brl(v)}`;
     }
   };
   m.onclick = async (e) => {
@@ -319,7 +324,7 @@ export async function abrirFechamento({ id, onDone }) {
     try {
       const f = await post(`/var/contratos/${id}/fechar`, { descontoPct: $('#fDesc', m).value, motivo: $('#fMot', m).value });
       closeModal();
-      toast(`Contrato ${f.DocNum} fechado: ${brl(f.U_Total)}${f.U_DocNumB1 ? ` · nota nº ${f.U_DocNumB1} no SAP B1` : ''}.`);
+      toast(f.aviso ? `Contrato ${f.DocNum} fechado. ${f.aviso}` : `Contrato ${f.DocNum} fechado: ${brl(f.U_Total)}${f.U_DocNumB1 ? ` · nota nº ${f.U_DocNumB1} no SAP B1` : ''}.`);
       if (f.avisoB1) toast(f.avisoB1, 'err');
       onDone?.();
     } catch (err) {
@@ -339,10 +344,10 @@ export async function verContrato({ id }) {
     <div class="head-info"><div><b>Cliente</b>${esc(r.U_CardName)} (${esc(r.U_CardCode)})</div><div><b>Carro</b>${esc(r.U_Ativo)} · ${esc(r.U_Placa)}</div>
       <div><b>Retirada</b>${fmtDT(r.U_DtRet)} · ${esc(r.U_LojaRet)}</div><div><b>Devolução</b>${r.U_DtDev ? `${fmtDT(r.U_DtDev)} · ${esc(r.U_LojaDev)}` : `prevista ${fmtDT(r.U_DtDevPrev)} · ${esc(r.U_LojaDevPrev)}`}</div>
       <div><b>Plano</b>${PLANOS[r.U_Plano]} · tabela ${esc(r.U_Tarifa)}</div><div><b>Km</b>${num(r.U_KmRet, 0)}${r.U_KmDev ? ` → ${num(r.U_KmDev, 0)}` : ''}</div>
-      <div><b>Garantia</b>${r.U_Garantia === 'CAR' ? 'Cartão' : 'PIX'} · ${brl(r.U_GarValor)}</div><div><b>Condutores</b>${r.SPS_LRA1Collection.map((c) => esc(c.U_Nome)).join(', ')}</div></div>
+      <div><b>Garantia</b>${r.U_Garantia === 'ACO' ? 'Dispensada (acordo)' : `${r.U_Garantia === 'CAR' ? 'Cartão' : 'PIX'} · ${brl(r.U_GarValor)}`}</div>${r.U_Acordo ? `<div><b>Acordo</b>${esc(r.U_Acordo)}${r.U_DocType === 'MEN' ? (r.U_DocNumB1 ? ` · fatura mensal nº ${r.U_DocNumB1}` : ' · aguardando fatura mensal') : ''}</div>` : ''}<div><b>Condutores</b>${r.SPS_LRA1Collection.map((c) => esc(c.U_Nome)).join(', ')}</div></div>
     ${r.SPS_LRA2Collection.length ? `<h3>Cobranças</h3>${tabelaCobrancas(r.SPS_LRA2Collection, r.U_Total)}${Number(r.U_Desconto) ? `<p class="sub">Desconto: ${brl(r.U_Desconto)} · ${esc(r.U_Obs)}</p>` : ''}` : ''}
     <h3>Pagamentos</h3><div class="tbl"><table><thead><tr><th>Data</th><th>Forma</th><th>Movimento</th><th class="num">Valor</th><th>Transação</th></tr></thead><tbody>
-    ${r.SPS_LRA3Collection.map((p) => `<tr><td>${fmtDT(p.U_Data)}</td><td>${p.U_Forma === 'CAR' ? 'Cartão' : 'PIX'}</td><td>${esc({ PREAUT: 'Pré-autorização', CAPT: 'Captura', CAUCAO: 'Caução', PAG: 'Pagamento', DEVCAU: 'Devolução de caução' }[p.U_Tipo] || p.U_Tipo)}</td>
+    ${r.SPS_LRA3Collection.map((p) => `<tr><td>${fmtDT(p.U_Data)}</td><td>${p.U_Forma === 'CAR' ? 'Cartão' : 'PIX'}</td><td>${esc({ PREAUT: 'Pré-autorização', CAPT: 'Captura', CAUCAO: 'Caução', PAG: 'Pagamento', DEVCAU: 'Devolução de caução', CANC: 'Pré-autorização liberada' }[p.U_Tipo] || p.U_Tipo)}</td>
       <td class="num">${brl(p.U_Valor)}</td><td><code>${esc(p.U_TransId)}</code></td></tr>`).join('')}</tbody></table></div>
     ${chk('U_ChkRet').length || chk('U_ChkDev').length ? `<h3>Vistoria: itens com observação</h3><ul>${[...chk('U_ChkRet').map(([k, v]) => `<li>Saída — ${esc(k)}: ${esc(v.r)} ${esc(v.o || '')}</li>`), ...chk('U_ChkDev').map(([k, v]) => `<li>Chegada — ${esc(k)}: ${esc(v.r)} ${esc(v.o || '')}</li>`)].join('')}</ul>` : ''}
     ${fotos('U_FotosRet').length || fotos('U_FotosDev').length ? `<h3>Fotos</h3><div class="fotos">${[...fotos('U_FotosRet'), ...fotos('U_FotosDev')].map((f) => `<figure><img src="${f.src}" alt="vistoria"></figure>`).join('')}</div>` : ''}

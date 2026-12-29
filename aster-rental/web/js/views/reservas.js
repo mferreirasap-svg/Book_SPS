@@ -62,7 +62,8 @@ function nova(cad, loja, reload) {
     <div><label>Loja de retirada</label>${lojaSelect(cad.lojas, loja, 'nLoja')}</div><div><label>Loja de devolução</label>${lojaSelect(cad.lojas, loja, 'nLojaDev')}</div>
     <div><label>Retirada</label><input type="datetime-local" id="nRet" value="${dtR}"></div><div><label>Devolução</label><input type="datetime-local" id="nDev" value="${dtD}"></div>
     <div><label>Plano de km</label><select id="nPlano">${Object.entries(PLANOS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
-    <div><label>Canal</label><select id="nCanal">${Object.entries(cad.canais).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select></div></div>
+    <div><label>Canal</label><select id="nCanal">${Object.entries(cad.canais).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select></div>
+    ${(cad.acordos || []).some((a) => a.U_Ativo !== 'N') ? `<div class="span2"><label>Acordo corporativo</label><select id="nAcordo"><option value="">Nenhum</option>${cad.acordos.filter((a) => a.U_Ativo !== 'N').map((a) => `<option value="${esc(a.Code)}">${esc(a.Name)}</option>`).join('')}</select></div>` : ''}</div>
     <h3>Categoria</h3><div id="nCats" class="cat-grid"></div>
     <h3>Adicionais</h3><div class="ad-grid">${cad.adicionais.filter((a) => a.U_Ativo !== 'N' && a.U_Tipo !== 'COND').map((a) => `<label class="ad"><input type="checkbox" data-ad="${esc(a.Code)}">
       <span><b>${esc(a.Name)}</b><span class="sub">${brl(a.U_Valor)} ${a.U_Cobranca === 'DIA' ? 'por diária' : 'por locação'}${a.U_Obrig === 'S' ? ' · padrão' : ''}</span></span></label>`).join('')}</div>
@@ -85,7 +86,7 @@ function nova(cad, loja, reload) {
     }).join('');
     if (!cat || !$('#nCot', m)) return;
     try {
-      const q = await post('/var/cotacao', { categoria: cat, lojaRet: v('nLoja'), lojaDev: v('nLojaDev'), dtRet: v('nRet'), dtDev: v('nDev'), plano: v('nPlano'), canal: v('nCanal'), adicionais: adicionais() });
+      const q = await post('/var/cotacao', { categoria: cat, lojaRet: v('nLoja'), lojaDev: v('nLojaDev'), dtRet: v('nRet'), dtDev: v('nDev'), plano: v('nPlano'), canal: v('nCanal'), acordo: $('#nAcordo', m)?.value || '', adicionais: adicionais() });
       $('#nCot', m).innerHTML = `<p class="sub">${esc(q.tabela.Name)} · ${q.dias} diária(s)</p>${tabelaCobrancas(q.linhas, q.total, { compacta: true })}<p>Garantia na retirada: <b>${brl(q.garantia)}</b></p>`;
     } catch (e) {
       if ($('#nCot', m)) $('#nCot', m).innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
@@ -103,7 +104,7 @@ function nova(cad, loja, reload) {
     if (!cat) return msg('#nMsg', 'err', 'Escolha a categoria.');
     await acao(async () => {
       try {
-        const r = await post('/var/reservas', { categoria: cat, lojaRet: v('nLoja'), lojaDev: v('nLojaDev'), dtRet: v('nRet'), dtDev: v('nDev'), plano: v('nPlano'), canal: v('nCanal'),
+        const r = await post('/var/reservas', { categoria: cat, lojaRet: v('nLoja'), lojaDev: v('nLojaDev'), dtRet: v('nRet'), dtDev: v('nDev'), plano: v('nPlano'), canal: v('nCanal'), acordo: $('#nAcordo', m)?.value || '',
           adicionais: adicionais(), nome: v('nNome'), doc: v('nDoc'), fone: v('nFone'), email: v('nMail') });
         closeModal();
         toast(`Reserva ${r.DocNum} confirmada: ${brl(r.U_ValorPrev)}.`);

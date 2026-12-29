@@ -4,7 +4,7 @@ import { get, post } from '../api.js';
 import { filtro } from '../state.js';
 import { PLANOS } from '../varejo-comum.js';
 
-const ABAS = [['tarifas', 'Tabelas de preço'], ['categorias', 'Categorias'], ['adicionais', 'Proteções e adicionais'], ['lojas', 'Lojas'], ['taxas', 'Devolução entre lojas']];
+const ABAS = [['tarifas', 'Tabelas de preço'], ['categorias', 'Categorias'], ['adicionais', 'Proteções e adicionais'], ['lojas', 'Lojas'], ['taxas', 'Devolução entre lojas'], ['acordos', 'Acordos corporativos']];
 const TIPO_AD = { PROT: 'Proteção do carro', ACES: 'Acessório / serviço', COND: 'Condutor adicional', TAXA: 'Taxa' };
 const COB = { DIA: 'Por diária', LOC: 'Por locação' };
 
@@ -35,6 +35,8 @@ export async function render(root, _p, c) {
         ['U_Franquia', 'Franquia (R$)', 'n'], ['U_Obrig', 'Padrão', { N: 'Não', S: 'Sim' }], ['U_ItemCode', 'Item SAP'], ['U_Ativo', 'Ativo', { S: 'Sim', N: 'Não' }]],
       lojas: [['Code', 'Código'], ['Name', 'Nome'], ['U_Cidade', 'Cidade'], ['U_Endereco', 'Endereço'], ['U_Fone', 'Telefone'], ['U_Horario', 'Horário'], ['U_Filial', 'Filial (B1)', 'n'],
         ['U_Deposito', 'Depósito (B1)'], ['U_Aeroporto', 'Aeroporto', { N: 'Não', S: 'Sim' }], ['U_AceitaDev', 'Recebe de outras lojas', { S: 'Sim', N: 'Não' }], ['U_Ativa', 'Ativa', { S: 'Sim', N: 'Não' }]],
+      acordos: [['Code', 'Código'], ['Name', 'Nome'], ['U_CardCode', 'Empresa (código do cliente no SAP)'], ['U_Faturamento', 'Faturamento', { MEN: 'Fatura mensal', BAL: 'Paga no balcão' }],
+        ['U_Garantia', 'Exige garantia', { N: 'Não', S: 'Sim' }], ['U_Prazo', 'Vencimento (dias)', 'n'], ['U_Ativo', 'Ativo', { S: 'Sim', N: 'Não' }]],
       taxas: [['U_LojaOrig', 'Retira em', Object.fromEntries(cad.lojas.map((l) => [l.Code, l.Name]))], ['U_LojaDest', 'Devolve em', Object.fromEntries(cad.lojas.map((l) => [l.Code, l.Name]))],
         ['U_Valor', 'Taxa (R$)', 'n'], ['U_Permitido', 'Permitido', { S: 'Sim', N: 'Não' }]],
     }[f.aba];
@@ -44,6 +46,7 @@ export async function render(root, _p, c) {
       ${rows.map((r) => `<tr>${colunas.slice(0, 8).map((col) => `<td>${esc(mostra(r, col))}</td>`).join('')}<td class="right">${ed ? `<button type="button" class="mini" data-ed="${esc(r.Code)}">Editar</button>` : ''}</td></tr>`).join('')
         || `<tr><td colspan="9" class="empty">Nada cadastrado.</td></tr>`}</tbody></table></div>${ed ? '<button type="button" class="primary" data-ed="novo">+ Incluir</button>' : ''}`;
     root._colunas = colunas;
+    if (f.aba === 'acordos') corpo += '<p class="sub">A tabela de preço do acordo é uma tabela em "Tabelas de preço" com o código do cliente em Acordo corporativo. Com fatura mensal, o balcão não cobra: a nota sai em Contratos de varejo › Fatura mensal dos acordos.</p>';
   }
   root.innerHTML = `<div class="card"><div class="tabs-in">${ABAS.map(([k, t]) => `<button type="button" data-aba="${k}" class="${f.aba === k ? 'on' : ''}">${t}</button>`).join('')}</div>${corpo}</div>`;
   const reload = () => render(root, {}, c);

@@ -151,3 +151,31 @@ test('painel do varejo: indicadores por loja e carros do varejo fora da ocupaç�
   const todos = b1.db.sets.SPSLATV.filter((a) => a.U_Status !== 'BAI').length;
   assert.equal(d.ativos.total, todos - varejo);
 });
+
+test('acordo corporativo: tarifa da empresa, sem garantia, fecha sem cobrança e sai numa fatura mensal', async () => {
+  const ret = agora();
+  const cot = (await admin.post('/api/var/cotacao', { categoria: 'ECO', lojaRet: 'CNF', dtRet: ret, dtDev: addHoras(ret, 48), acordo: 'SERRAZUL' })).body;
+  assert.equal(cot.tabela.Code, 'CORP-SERRAZUL');
+  assert.equal(cot.garantia, 0);
+  const r = await admin.post('/api/var/contratos', { ativo: 'VAR-011', categoria: 'ECO', lojaRet: 'CTG', lojaDev: 'CTG', dtRet: ret, dtDevPrev: addHoras(ret, 48), acordo: 'SERRAZUL',
+    condutores: [{ ...condutor, nome: 'Eng. Paulo Serra' }], checklist: await okChk() });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.U_CardCode, 'C0002');
+  assert.equal(r.body.U_Garantia, 'ACO');
+  await admin.post(`/api/var/contratos/${r.body.DocEntry}/devolver`, { loja: 'CTG', dtDev: addHoras(ret, 48), km: r.body.U_KmRet + 300, combDev: 8, checklist: await okChk() });
+  const notasAntes = b1.db.sets.Invoices.length;
+  const f = await admin.post(`/api/var/contratos/${r.body.DocEntry}/fechar`, {});
+  assert.equal(f.status, 200, JSON.stringify(f.body));
+  assert.equal(f.body.U_DocType, 'MEN');
+  assert.equal(b1.db.sets.Invoices.length, notasAntes, 'nada faturado no balcão');
+  const comp = addHoras(ret, 48).slice(0, 7).replace('-', '');
+  const previa = (await admin.get(`/api/var/acordos/fatura?comp=${comp}`)).body;
+  const ac = previa.acordos.find((a) => a.acordo === 'SERRAZUL');
+  assert.ok(ac.contratos.some((c) => c.DocEntry === r.body.DocEntry));
+  const g = await admin.post('/api/var/acordos/fatura', { comp });
+  assert.equal(g.status, 200, JSON.stringify(g.body));
+  const nota = b1.db.sets.Invoices.find((i) => i.DocNum === g.body.acordos[0].nota);
+  assert.equal(nota.CardCode, 'C0002');
+  assert.ok(nota.DocumentLines.every((l) => /Loc\. \d+/.test(l.FreeText)));
+  assert.equal((await admin.get(`/api/var/acordos/fatura?comp=${comp}`)).body.acordos.length, 0, 'não fatura duas vezes');
+});

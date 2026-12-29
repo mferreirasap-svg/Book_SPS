@@ -213,6 +213,18 @@ export async function montarV9({ S, h, tenta }) {
     if (r) await tenta(() => S.varejo.cancelarReserva(op, r.DocEntry, { motivo: 'Cliente não veio e não avisou', noShow: true }));
   }
 
+  // acordo corporativo (Mineração Serra Azul): funcionários alugam no aeroporto; a empresa recebe uma nota só no fim do mês
+  for (const [ativo, cat, nome, doc, atras, dias] of [['VAR-001', 'ECO', 'Eng. Paulo Serra', '205.394.170-07', 6, 2], ['VAR-008', 'SUV', 'Dra. Helena Campos', '318.442.590-36', 4, 3]]) {
+    const r = await retirar({ acordo: 'SERRAZUL', ativo, categoria: cat, lojaRet: 'CNF', lojaDev: 'CNF', dtRet: mais(-24 * atras), dtDevPrev: mais(-24 * atras + 24 * dias),
+      condutores: cond(nome, doc, '1980-08-08'), checklist: ok });
+    if (!r) continue;
+    await tenta(() => S.varejo.devolver(op, r.DocEntry, { loja: 'CNF', dtDev: mais(-24 * atras + 24 * dias), km: Number(r.U_KmRet) + 140 * dias, combDev: 8, checklist: ok }));
+    await tenta(() => S.varejo.fechar(op, r.DocEntry, {}));
+    await tenta(() => S.varejo.liberarCarro(op, ativo));
+  }
+  await retirar({ acordo: 'SERRAZUL', ativo: 'VAR-003', categoria: 'ECO', lojaRet: 'CNF', lojaDev: 'CNF', dtRet: mais(-20), dtDevPrev: mais(28),
+    condutores: cond('Téc. Rogério Alves', '447.851.230-90', '1991-02-17'), checklist: ok });
+
   // reservas: hoje (uma já no horário), amanhã e em outra loja
   await reserva({ categoria: 'ECO', lojaRet: 'CNF', lojaDev: 'CNF', dtRet: mais(-0.5), dtDev: mais(71.5), nome: 'Carla Mendes', doc: '529.982.247-25', fone: '(31) 98877-1020',
     email: 'carla@example.com', adicionais: 'CADEIRINHA:1' });

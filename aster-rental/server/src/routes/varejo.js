@@ -26,5 +26,7 @@ export default async function varejoRoutes(app, { deps }) {
   app.post('/var/contratos', { preHandler: can('var.balcao') }, async (req) => varejo.retirar(req, req.body || {}));
   app.post('/var/contratos/:id/devolver', { preHandler: can('var.balcao') }, async (req) => varejo.devolver(req, Number(req.params.id), req.body || {}));
   app.post('/var/contratos/:id/fechar', { preHandler: can('var.balcao') }, async (req) => varejo.fechar(req, Number(req.params.id), req.body || {}));
+  app.get('/var/acordos/fatura', { preHandler: can('var.tarifario', 'faturamento.gerar') }, async (req) => varejo.faturaAcordos(req, { comp: req.query.comp }));
+  app.post('/var/acordos/fatura', { preHandler: can('faturamento.gerar') }, async (req) => varejo.faturaAcordos(req, { comp: req.body?.comp, gerar: true }));
   app.post('/var/carros/:code/liberar', { preHandler: can('var.balcao') }, async (req) => varejo.liberarCarro(req, req.params.code));
 }
