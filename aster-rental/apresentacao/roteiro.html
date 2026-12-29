@@ -182,7 +182,7 @@
 </section>
 
 <section id="s9">
-  <h2><span class="n">8</span> O que vocês pediram <span class="t">8 min</span></h2>
+  <h2><span class="n">8</span> O que vocês pediram <span class="t">10 min</span></h2>
   <p class="fala">Na última conversa vocês trouxeram oito pontos. Eu quero mostrar como cada um ficou — as regras são todas configuráveis, e a gente fecha os detalhes juntos.</p>
   <div class="clique">Menu <b>Painel</b> (quadro <b>Pendências</b>).</div>
   <p class="fala">Primeiro, o painel agora avisa o que está pendente: leituras do campo para conferir, horas de operador para aprovar e documentos de veículo vencendo.</p>
@@ -206,6 +206,8 @@
   <p class="fala"><b>Rota dos técnicos:</b> as visitas do dia, a ordem sugerida e a rota no Google Maps. O celular registra a posição <b>no início e no fim de cada OS</b> — e aqui aparece em vermelho quem fez check-in longe da obra. Rastrear o dia inteiro é possível, mas é uma decisão de vocês por causa da LGPD; o técnico aceita um termo.</p>
   <div class="clique">Menu <b>Portal do cliente</b> › <b>ver como o cliente</b> (marcos@serraazul.example / SERRA2026) › aba <b>Financeiro</b> › <b>Extrato</b>.</div>
   <p class="fala"><b>Financeiro no portal:</b> o cliente vê as notas, o que está pago, em aberto e vencido, e o extrato de cada mês com a memória de cálculo. Os títulos vêm direto do SAP.</p>
+  <div class="clique">Voltar ao <b>Financeiro</b> › na nota vencida, <b>2ª via do boleto</b>.</div>
+  <p class="fala"><b>Boleto e 2ª via:</b> o cliente tira a segunda via sozinho, já com multa e juros até hoje, e copia a linha digitável. Aqui está simulado; na implantação, o boleto vem do add-on bancário de vocês.</p>
   <div class="clique">Menu <b>Carteira e reajustes</b> (abas Carteira, Reajustes e Índices).</div>
   <p class="fala"><b>Previsibilidade:</b> quanto vou faturar em cada um dos próximos meses e quanto falta faturar até o fim de cada contrato — e vai para o Excel. Na aba <b>Reajustes</b>, os contratos que fazem aniversário com o acumulado do índice; um clique aplica em todos os valores, ou o sistema aplica sozinho ao faturar.</p>
   <div class="clique">Menu <b>Faturamento</b> › <b>Pendências</b>.</div>
@@ -214,13 +216,19 @@
   <p class="fala"><b>Quem ainda não é cliente</b> também abre chamado, pelo site. E os filtros por <b>equipe, região e gestor</b> estão em contratos, chamados e OS.</p>
   <div class="clique">Menu <b>Configurações</b> › <b>Segmento e módulos</b>.</div>
   <p class="fala"><b>Cada cliente do jeito dele:</b> escolho o segmento — máquinas, frota ou os dois — e ligo só os módulos que a empresa usa. O que não é usado some do sistema. As regras ficam organizadas por módulo em <b>Parâmetros</b>, e os checklists de vistoria são cadastrados por família de equipamento.</p>
+  <div class="clique">Em <b>Parâmetros</b>, no topo, <b>Valores para</b> › escolher a filial <b>2</b> › grupo <b>Pós-venda</b>.</div>
+  <p class="fala"><b>Regra por filial:</b> prazo de atendimento, alçada de abono, conferência do faturamento e foto obrigatória podem ser diferentes em cada filial. O que não for definido na filial segue a regra geral.</p>
+  <div class="clique">Menu <b>Avisos enviados</b>.</div>
+  <p class="fala"><b>Avisos por e-mail e WhatsApp:</b> pesquisa de satisfação, fatura emitida, chamado aberto, reserva e recibo. Para cada um vocês escolhem o canal e o texto. Aqui está tudo o que saiu. Na demonstração o envio é simulado.</p>
+  <div class="clique">Menu <b>Integração SAP B1</b> › aba <b>Conferência de séries</b>.</div>
+  <p class="fala"><b>Remessa e retorno por série:</b> para cada número de série, o sistema compara onde o Áster diz que a máquina está com o último documento no SAP. Se falta o documento, um clique gera. E as fotos da entrega, da devolução e do chamado podem ir como <b>anexo</b> no próprio documento do SAP.</p>
   <div class="clique">Menu <b>Administração</b> › <b>Chaves de API</b>.</div>
   <p class="fala"><b>Salesforce e telemetria:</b> a proposta ganha no Salesforce vira contrato aqui sem digitar de novo, e o horímetro pode vir direto do rastreador.</p>
   <div class="ponte">Para fechar…</div>
 </section>
 
 <section id="s8b">
-  <h2><span class="n">8b</span> Varejo de veículos (opcional, para locadoras de carro) <span class="t">5 min</span></h2>
+  <h2><span class="n">8b</span> Varejo de veículos (opcional, para locadoras de carro) <span class="t">7 min</span></h2>
   <div class="clique">Menu <b>Varejo</b> › <b>Balcão da loja</b> (loja Aeroporto de Confins).</div>
   <p class="fala"><b>O dia da loja numa tela:</b> quem vem retirar, quem devolve (o atrasado em vermelho), o que falta fechar e os carros do pátio — disponível, em preparação ou alugado.</p>
   <div class="clique">Na reserva da <b>Carla Mendes</b> › <b>Retirar</b> › preencher CNH › cartão final 4242 › assinar › <b>Abrir contrato</b>.</div>
@@ -228,6 +236,12 @@
   <div class="clique">No contrato do <b>Eduardo Santos</b> › <b>Fechar</b>.</div>
   <p class="fala"><b>Fechamento explicado:</b> diárias, horas extras com tolerância, km excedente, combustível que faltou e avaria limitada à franquia da proteção — cada linha com a conta. Ao fechar, a nota e o recebimento saem no SAP.</p>
   <div class="clique">Menu <b>Lojas e tarifas</b> e <b>Configurações</b> › <b>Parâmetros</b> › <b>Varejo de veículos</b> › escolher uma loja.</div>
+  <div class="clique">Menu <b>Painel</b> › bloco <b>Varejo</b>.</div>
+  <p class="fala"><b>Painel do varejo:</b> ocupação da frota, diária média, receita por carro, reservas que viraram locação e as que não compareceram, por loja.</p>
+  <div class="clique">Menu <b>Contratos de varejo</b> › <b>Fatura mensal dos acordos</b>.</div>
+  <p class="fala"><b>Acordos corporativos:</b> o funcionário da empresa conveniada aluga sem caução, com a tarifa do acordo, e no fim do mês sai <b>uma nota por empresa</b> com todas as locações.</p>
+  <div class="clique">Menu <b>Pedágios</b>.</div>
+  <p class="fala"><b>Pedágio:</b> importo o extrato da administradora da tag, o sistema acha o contrato pela placa e pela hora e repassa ao cliente. O que passou sem locação fica com a empresa.</p>
   <p class="fala"><b>Regras por loja:</b> tabela de balcão e de site, proteções, taxa para devolver em outra loja — e a loja do aeroporto pode ter tolerância e alçada de desconto diferentes. O gateway de pagamento fica para definir; hoje está simulado.</p>
 </section>
 
