@@ -120,6 +120,7 @@ export const PARAMETROS = [
   P('VAR_IDADE_MIN', 'VAR', 'Condutor', 'Idade mínima do condutor', 'numero', { min: 18, max: 30, ajuda: 'A categoria pode exigir mais.' }),
   P('VAR_HAB_MIN_ANOS', 'VAR', 'Condutor', 'Tempo mínimo de habilitação (anos)', 'numero', { min: 0, max: 10, ajuda: 'A categoria pode exigir mais.' }),
   P('VAR_COMB_PRECO_L', 'VAR', 'Combustível', 'Preço do litro no reabastecimento', 'moeda', { porLoja: true, min: 0 }),
+  P('VAR_PREP_ALERTA_H', 'VAR', 'Pátio', 'Alerta de carro parado em preparação (horas)', 'numero', { porLoja: true, min: 1, max: 72 }),
   P('VAR_MULTA_TAXA', 'VAR', 'Multas', 'Taxa administrativa ao repassar multa ao cliente', 'moeda', { min: 0 }),
   P('VAR_COMB_TAXA', 'VAR', 'Combustível', 'Taxa de serviço de reabastecimento', 'moeda', { porLoja: true, min: 0 }),
   P('VAR_DEV_OUTRA_LOJA', 'VAR', 'Lojas', 'Devolução em outra loja', 'opcoes', { opcoes: { S: 'Permitida (taxa da tabela entre lojas)', N: 'Não permitida' } }),

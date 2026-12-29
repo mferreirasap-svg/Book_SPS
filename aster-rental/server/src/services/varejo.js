@@ -450,6 +450,90 @@ export function createRetailService({ repos, audit, config }) {
       .map(({ U_Assinatura: _a, U_FotosRet: _f1, U_FotosDev: _f2, U_ChkRet: _c1, U_ChkDev: _c2, ...x }) => ({ ...x, atrasado: x.U_Status === 'ABE' && x.U_DtDevPrev < agora() }));
   }
 
+  /**
+   * Indicadores do varejo (painel): ocupação, diária média, receita por carro por dia, venda de proteções e adicionais,
+   * receita extra na devolução, reservas por canal e não comparecimento, carros parados em preparação e equilíbrio entre lojas.
+   * Período: os últimos `dias` até agora; `loja` vazia = todas.
+   */
+  async function indicadores({ loja = '', dias = 30 } = {}) {
+    const c0 = await cfg();
+    dias = Math.max(1, Math.min(365, Number(dias) || 30));
+    const now = agora();
+    const ini = (() => {
+      const d = new Date(`${now}:00Z`);
+      d.setUTCDate(d.getUTCDate() - dias);
+      return d.toISOString().slice(0, 16);
+    })();
+    const [ativos, racs, res, lojas, ads] = await Promise.all([repos.assets.all(), V.contratos.all(), V.reservas.all(), V.lojas.all(), V.adicionais.all()]);
+    const daLoja = (l) => !loja || l === loja;
+    const frota = ativos.filter((a) => a.U_Varejo === 'S' && a.U_Status !== 'BAI' && (daLoja(a.U_Loja) || (a.U_Status === 'LOC' && racs.some((r) => r.DocEntry === a.U_RacAtual && daLoja(r.U_LojaRet)))));
+    const st = { DIS: 0, PRE: 0, LOC: 0, MAN: 0, RES: 0 };
+    frota.forEach((a) => (st[a.U_Status] = (st[a.U_Status] || 0) + 1));
+    const min = (a, b) => (a < b ? a : b);
+    const max = (a, b) => (a > b ? a : b);
+    const horas = (a, b) => (new Date(`${b}:00Z`) - new Date(`${a}:00Z`)) / 3600000;
+    const doPeriodo = racs.filter((r) => r.U_Status !== 'CAN' && daLoja(r.U_LojaRet));
+    // ocupação no período: horas de carro alugado / horas de frota disponível
+    const horasAlugadas = doPeriodo.reduce((s, r) => {
+      const a = max(r.U_DtRet, ini);
+      const b = min(r.U_DtDev || now, now);
+      return s + (b > a ? horas(a, b) : 0);
+    }, 0);
+    const capacidade = frota.length * dias * 24;
+    const fechados = doPeriodo.filter((r) => r.U_Status === 'FEC' && r.U_DtDev >= ini);
+    const linhas = fechados.flatMap((r) => r[RA2] || []);
+    const soma = (tipos) => round2(linhas.filter((l) => tipos.includes(l.U_Tipo)).reduce((s, l) => s + Number(l.U_Total), 0));
+    const qtdDias = linhas.filter((l) => l.U_Tipo === 'DIA').reduce((s, l) => s + Number(l.U_Qtd), 0);
+    const receita = round2(fechados.reduce((s, r) => s + Number(r.U_Total), 0));
+    const obrig = new Set(ads.filter((a) => a.U_Obrig === 'S').map((a) => a.Code));
+    const retiradas = doPeriodo.filter((r) => r.U_DtRet >= ini);
+    const comExtra = retiradas.filter((r) => String(r.U_Adicionais || '').split(';').filter(Boolean).some((x) => !obrig.has(x.split(':')[0])));
+    const resPeriodo = res.filter((r) => daLoja(r.U_LojaRet) && r.U_DtRet >= ini && r.U_DtRet <= now);
+    const canais = {};
+    res.filter((r) => daLoja(r.U_LojaRet) && r.U_DtRet >= ini).forEach((r) => (canais[r.U_Canal] = (canais[r.U_Canal] || 0) + 1));
+    const nsh = resPeriodo.filter((r) => r.U_Status === 'NSH').length;
+    const atd = resPeriodo.filter((r) => r.U_Status === 'ATD').length;
+    // carros parados em preparação: desde a devolução do último contrato
+    const prep = frota.filter((a) => a.U_Status === 'PRE').map((a) => {
+      const ult = racs.filter((r) => r.U_Ativo === a.Code && r.U_DtDev).sort((x, y) => (x.U_DtDev < y.U_DtDev ? 1 : -1))[0];
+      const h = ult ? round2(horas(ult.U_DtDev, now)) : null;
+      return { Code: a.Code, Name: a.Name, U_Placa: a.U_Placa, U_Loja: a.U_Loja, desde: ult?.U_DtDev || '', horas: h, alerta: h != null && h > Number(par(c0, 'VAR_PREP_ALERTA_H', a.U_Loja)) };
+    }).sort((a, b) => (b.horas || 0) - (a.horas || 0));
+    // equilíbrio entre lojas nos próximos 3 dias: carros no pátio + chegadas previstas − retiradas reservadas
+    const ate = (() => {
+      const d = new Date(`${now}:00Z`);
+      d.setUTCDate(d.getUTCDate() + 3);
+      return d.toISOString().slice(0, 16);
+    })();
+    const equilibrio = lojas.filter((l) => l.U_Ativa !== 'N' && daLoja(l.Code)).map((l) => {
+      const patio = ativos.filter((a) => a.U_Varejo === 'S' && a.U_Loja === l.Code && ['DIS', 'PRE'].includes(a.U_Status)).length;
+      const chegam = racs.filter((r) => r.U_Status === 'ABE' && r.U_LojaDevPrev === l.Code && r.U_DtDevPrev <= ate).length;
+      const saem = res.filter((r) => r.U_Status === 'CNF' && r.U_LojaRet === l.Code && r.U_DtRet <= ate).length;
+      const vemDeFora = racs.filter((r) => r.U_Status === 'ABE' && r.U_LojaDevPrev === l.Code && r.U_LojaRet !== l.Code).length;
+      return { loja: l.Code, nome: l.Name, patio, chegam, saem, saldo: patio + chegam - saem, vemDeFora };
+    });
+    const hoje0 = now.slice(0, 10);
+    return {
+      loja, dias, ini, agora: now, lojas: lojas.filter((l) => l.U_Ativa !== 'N').map((l) => ({ Code: l.Code, Name: l.Name })),
+      frota: { total: frota.length, ...st, ocupacaoAgora: frota.length ? st.LOC / frota.length : 0 },
+      ocupacaoPeriodo: capacidade ? Math.min(1, horasAlugadas / capacidade) : 0,
+      receita, contratosFechados: fechados.length,
+      diariaMedia: qtdDias ? round2(soma(['DIA']) / qtdDias) : 0,
+      receitaCarroDia: frota.length ? round2(receita / (frota.length * dias)) : 0,
+      ticketMedio: fechados.length ? round2(receita / fechados.length) : 0,
+      adicionais: { receita: soma(['PROT', 'ADIC']), pctContratos: retiradas.length ? comExtra.length / retiradas.length : 0, contratos: retiradas.length },
+      extras: { HEX: soma(['HEX']), KM: soma(['KM']), COMB: soma(['COMB']), RET: soma(['RET']), AVA: soma(['AVA']) },
+      reservas: { canais, noShow: nsh, atendidas: atd, taxaNoShow: nsh + atd ? nsh / (nsh + atd) : 0 },
+      hoje: {
+        retiradas: res.filter((r) => r.U_Status === 'CNF' && daLoja(r.U_LojaRet) && d10(r.U_DtRet) === hoje0).length,
+        devolucoes: racs.filter((r) => r.U_Status === 'ABE' && daLoja(r.U_LojaDevPrev) && d10(r.U_DtDevPrev) <= hoje0).length,
+        atrasados: racs.filter((r) => r.U_Status === 'ABE' && daLoja(r.U_LojaDevPrev) && r.U_DtDevPrev < now).length,
+        aFechar: racs.filter((r) => r.U_Status === 'DEV' && daLoja(r.U_LojaDev)).length,
+      },
+      preparacao: prep, equilibrio,
+    };
+  }
+
   /** Quadro da loja: retiradas e devoluções do dia, atrasados, contratos a fechar e a frota por situação. */
   async function quadro({ loja, data }) {
     const dia = d10(data) || agora().slice(0, 10);
@@ -471,5 +555,5 @@ export function createRetailService({ repos, audit, config }) {
   }
 
   return { cadastros, salvarCadastro, salvarTarifa, escolherTarifa, disponibilidade, cotar, reservar, reservas, cancelarReserva, retirar, devolver, fechar,
-    liberarCarro, contrato, contratos, quadro, CANAIS };
+    liberarCarro, contrato, contratos, quadro, indicadores, CANAIS };
 }

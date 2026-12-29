@@ -182,7 +182,7 @@ export function createOperationsService({ repos, audit, billing }) {
       .map((a) => {
         const u = uso.get(a.Code);
         const status = a.U_Status === 'BAI' ? 'BAI' : a.U_Status === 'MAN' ? 'MAN' : u ? u.status : 'DIS';
-        return { Code: a.Code, Name: a.Name, U_Tipo: a.U_Tipo, U_Familia: a.U_Familia, U_Placa: a.U_Placa, U_Serie: a.U_Serie, status, uso: u || null };
+        return { Code: a.Code, Name: a.Name, U_Tipo: a.U_Tipo, U_Familia: a.U_Familia, U_Placa: a.U_Placa, U_Serie: a.U_Serie, U_Varejo: a.U_Varejo || 'N', status, uso: u || null };
       });
   }
 
@@ -191,7 +191,8 @@ export function createOperationsService({ repos, audit, billing }) {
     const [assets, ctrs, fat, multas] = await Promise.all([
       availability({ ini: hoje(), fim: hoje(), branches }), repos.contracts.open({ branches }), billing.list(comp, { branches }), repos.fines.list({}),
     ]);
-    const ops = assets.filter((a) => a.status !== 'BAI');
+    // Carros do varejo têm painel próprio (Varejo): não entram na ocupação da locação para empresas.
+    const ops = assets.filter((a) => a.status !== 'BAI' && a.U_Varejo !== 'S');
     const cont = { DIS: 0, RES: 0, LOC: 0, MAN: 0 };
     ops.forEach((a) => (cont[a.status] = (cont[a.status] || 0) + 1));
     const familias = {};
@@ -204,8 +205,9 @@ export function createOperationsService({ repos, audit, billing }) {
     const lim = addDias(hoje(), 30);
     const ativos = ctrs.filter((c) => c.U_Status === 'ATV');
     const abertas = multas.filter((m) => ['PEN', 'IND', 'REP'].includes(m.U_Status));
+    const c0 = await repos.settings.all();
     return {
-      comp,
+      comp, segmento: c0.SEGMENTO || 'MISTA',
       ativos: { total: ops.length, ...cont, ocupacao: ops.length ? cont.LOC / ops.length : 0 },
       contratosAtivos: ativos.length,
       vencendo: ativos.filter((c) => c.U_DtFim && d10(c.U_DtFim) <= lim).map((c) => ({ DocEntry: c.DocEntry, DocNum: c.DocNum, U_CardName: c.U_CardName, U_DtFim: c.U_DtFim }))

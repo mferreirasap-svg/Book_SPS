@@ -184,6 +184,35 @@ export async function montarV9({ S, h, tenta }) {
   const reserva = (o) => tenta(() => S.varejo.reservar({ user: { login: 'site', perms: [] } }, { plano: 'KML', canal: 'SIT', ...o }));
   const retirar = (o) => tenta(() => S.varejo.retirar({ user: { login: 'balcao.cnf', perms: [] } }, { garantia: { forma: 'CAR', cartao: { bandeira: 'Visa', final: '4242' } }, combRet: 8, ...o }));
 
+  // histórico dos últimos 30 dias (para o painel): locações fechadas, parte vinda de reserva, e reservas não comparecidas
+  const hist = [
+    ['VAR-001', 'CNF', 'ECO', 27, 3, 'PROT-TOT:1', 'SIT'], ['VAR-008', 'CNF', 'SUV', 25, 4, 'PROT-BAS:1', 'BAL'], ['VAR-004', 'SAV', 'ECO', 23, 2, 'CADEIRINHA:1', 'SIT'],
+    ['VAR-003', 'CNF', 'ECO', 21, 5, '', 'TEL'], ['VAR-012', 'SAV', 'SUV', 19, 3, 'PROT-TOT:1;GPS:1', 'SIT'], ['VAR-007', 'SAV', 'INT', 17, 2, '', 'BAL'],
+    ['VAR-011', 'CTG', 'ECO', 15, 4, 'PROT-TERC:1', 'BAL'], ['VAR-001', 'CNF', 'ECO', 13, 2, '', 'SIT'], ['VAR-008', 'CNF', 'SUV', 11, 6, 'PROT-TOT:1', 'AGE'],
+    ['VAR-005', 'SAV', 'ECO', 9, 3, 'COND-ADIC:1', 'SIT'], ['VAR-003', 'CNF', 'ECO', 7, 2, '', 'BAL'], ['VAR-012', 'SAV', 'SUV', 6, 3, 'PROT-BAS:1', 'TEL'],
+  ];
+  const nomes = ['Luana Freitas', 'Diego Martins', 'Patrícia Lopes', 'Gustavo Ramos', 'Aline Teixeira', 'Rafael Nunes', 'Bruna Castro', 'Thiago Moura',
+    'Camila Duarte', 'Leandro Pires', 'Sofia Andrade', 'Henrique Vaz'];
+  const docs = ['39053344705', '28625587887', '71460238001', '52998224725', '11144477735', '98765432100', '12345678909', '04756589031', '83618337002', '66734125008',
+    '15248356071', '42071382094'];
+  const op = { user: { login: 'balcao.cnf', perms: ['var.desconto'] } };
+  for (const [i, [ativo, loja, cat, atras, diasLoc, ads, canal]] of hist.entries()) {
+    const ret = mais(-24 * atras - 3);
+    const dev = mais(-24 * atras - 3 + 24 * diasLoc + (i % 3 === 0 ? 2 : 0));
+    const fmtDoc = docs[i].replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+    const res = i % 2 === 0 ? await reserva({ categoria: cat, lojaRet: loja, lojaDev: loja, dtRet: ret, dtDev: dev, nome: nomes[i], doc: fmtDoc, fone: '(31) 99000-00' + String(10 + i), canal, adicionais: ads }) : null;
+    const r = await retirar({ reserva: res?.DocEntry, ativo, categoria: cat, lojaRet: loja, lojaDev: loja, dtRet: ret, dtDevPrev: dev, canal, adicionais: ads,
+      cliente: { nome: nomes[i], doc: docs[i] }, condutores: cond(nomes[i], fmtDoc, '1986-03-12'), checklist: ok, ...(i % 4 === 1 ? { garantia: { forma: 'PIX' } } : {}) });
+    if (!r) continue;
+    await tenta(() => S.varejo.devolver(op, r.DocEntry, { loja, dtDev: dev, km: Number(r.U_KmRet) + 180 * diasLoc + (i % 3) * 70, combDev: i % 3 === 0 ? 6 : 8, checklist: ok }));
+    await tenta(() => S.varejo.fechar(op, r.DocEntry, { descontoPct: i % 5 === 0 ? 5 : 0, motivo: i % 5 === 0 ? 'Cliente frequente' : '' }));
+    await tenta(() => S.varejo.liberarCarro(op, ativo));
+  }
+  for (const [nome, atras] of [['Marcelo Viana', 12], ['Renata Gomes', 4]]) {
+    const r = await reserva({ categoria: 'ECO', lojaRet: 'CNF', lojaDev: 'CNF', dtRet: mais(-24 * atras), dtDev: mais(-24 * atras + 48), nome, fone: '(31) 98888-7777' });
+    if (r) await tenta(() => S.varejo.cancelarReserva(op, r.DocEntry, { motivo: 'Cliente não veio e não avisou', noShow: true }));
+  }
+
   // reservas: hoje (uma já no horário), amanhã e em outra loja
   await reserva({ categoria: 'ECO', lojaRet: 'CNF', lojaDev: 'CNF', dtRet: mais(-0.5), dtDev: mais(71.5), nome: 'Carla Mendes', doc: '529.982.247-25', fone: '(31) 98877-1020',
     email: 'carla@example.com', adicionais: 'CADEIRINHA:1' });

@@ -19,6 +19,7 @@ export default async function varejoRoutes(app, { deps }) {
     varejo.cancelarReserva(req, Number(req.params.id), req.body || {}));
 
   /* balcão */
+  app.get('/var/indicadores', { preHandler: can('painel.ver', 'var.balcao') }, async (req) => varejo.indicadores({ loja: req.query.loja, dias: req.query.dias }));
   app.get('/var/quadro', { preHandler: can('var.balcao') }, async (req) => varejo.quadro({ loja: req.query.loja, data: req.query.data }));
   app.get('/var/contratos', { preHandler: can('var.balcao') }, async (req) => varejo.contratos({ status: req.query.status, loja: req.query.loja }));
   app.get('/var/contratos/:id', { preHandler: can('var.balcao') }, async (req) => varejo.contrato(Number(req.params.id)));

@@ -137,3 +137,17 @@ test('multa de carro do varejo: identifica a locação e o condutor; repassar em
   const nota = b1.db.sets.Invoices.find((i) => i.DocNum === r.body.U_DocB1);
   assert.equal(nota.DocumentLines.reduce((s, l) => s + l.UnitPrice, 0), 245.23, 'multa + taxa administrativa de 50');
 });
+
+test('painel do varejo: indicadores por loja e carros do varejo fora da ocupação de empresas', async () => {
+  const v = (await admin.get('/api/var/indicadores?dias=30')).body;
+  assert.ok(v.frota.total >= 12);
+  assert.ok(v.contratosFechados >= 1, 'o fluxo fechou um contrato');
+  assert.ok(v.diariaMedia > 0 && v.receitaCarroDia > 0);
+  assert.ok(v.equilibrio.some((e) => e.loja === 'CNF'));
+  const cnf = (await admin.get('/api/var/indicadores?loja=CTG')).body;
+  assert.equal(cnf.frota.total, 1);
+  const d = (await admin.get('/api/dashboard')).body;
+  const varejo = b1.db.sets.SPSLATV.filter((a) => a.U_Varejo === 'S').length;
+  const todos = b1.db.sets.SPSLATV.filter((a) => a.U_Status !== 'BAI').length;
+  assert.equal(d.ativos.total, todos - varejo);
+});
