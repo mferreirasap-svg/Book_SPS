@@ -31,6 +31,7 @@ import * as config from './views/config.js';
 import * as balcao from './views/balcao.js';
 import * as reservas from './views/reservas.js';
 import * as racs from './views/racs.js';
+import * as pedagios from './views/pedagios.js';
 import * as tarifario from './views/tarifario.js';
 import { abrirPortal } from './portal.js';
 
@@ -51,6 +52,7 @@ const VIEWS = [
   { key: 'balcao', title: 'Balcão da loja', perm: 'var.balcao', mod: balcao, mods: 'VAR' },
   { key: 'reservas', title: 'Reservas', perm: ['var.reservar', 'var.balcao'], mod: reservas, mods: 'VAR' },
   { key: 'racs', title: 'Contratos de varejo', perm: 'var.balcao', mod: racs, mods: 'VAR' },
+  { key: 'pedagios', title: 'Pedágios', perm: ['var.balcao', 'multas.ver'], mod: pedagios, mods: 'VAR' },
   { key: 'tarifario', title: 'Lojas e tarifas', perm: ['var.tarifario', 'var.reservar'], mod: tarifario, mods: 'VAR' },
   { sec: 'Pós-venda' },
   { key: 'chamados', title: 'Chamados', perm: 'chamados.ver', mod: chamados, mods: 'PV' },

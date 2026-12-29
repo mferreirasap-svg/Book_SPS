@@ -122,6 +122,7 @@ export const PARAMETROS = [
   P('VAR_COMB_PRECO_L', 'VAR', 'Combustível', 'Preço do litro no reabastecimento', 'moeda', { porLoja: true, min: 0 }),
   P('VAR_PREP_ALERTA_H', 'VAR', 'Pátio', 'Alerta de carro parado em preparação (horas)', 'numero', { porLoja: true, min: 1, max: 72 }),
   P('VAR_MULTA_TAXA', 'VAR', 'Multas', 'Taxa administrativa ao repassar multa ao cliente', 'moeda', { min: 0 }),
+  P('VAR_PED_TAXA', 'VAR', 'Multas', 'Taxa administrativa por passagem de pedágio repassada', 'moeda', { min: 0 }),
   P('VAR_COMB_TAXA', 'VAR', 'Combustível', 'Taxa de serviço de reabastecimento', 'moeda', { porLoja: true, min: 0 }),
   P('VAR_DEV_OUTRA_LOJA', 'VAR', 'Lojas', 'Devolução em outra loja', 'opcoes', { opcoes: { S: 'Permitida (taxa da tabela entre lojas)', N: 'Não permitida' } }),
   P('VAR_OVERBOOKING_PCT', 'VAR', 'Reservas', 'Reservas acima da frota disponível (%)', 'numero', { porLoja: true, min: 0, max: 50 }),
@@ -137,7 +138,7 @@ for (const [k, mod] of [['ITEM_MULTA', 'MUL'], ['USAGE', 'LOC'], ['ITEM_SERVICO'
   ['B1_SERIE_RET', 'LOC'], ['B1_USAGE_SRV', 'PV'], ['B1_USAGE_REM', 'LOC'], ['B1_USAGE_RET', 'LOC'], ['B1_FORMA_PGTO', 'LOC'], ['B1_COND_PGTO', 'LOC'],
   ['B1_VENDEDOR', 'LOC'], ['B1_REMESSA', 'LOC'], ['B1_DEP_PATIO', 'LOC'], ['B1_DEP_LOCACAO', 'LOC'], ['PV_SERVICECALL', 'PV'], ['PV_CALL_TIPO', 'PV'],
   ['PV_CALL_ORIGEM', 'PV'], ['PV_CALL_PROBLEMA', 'PV'], ['PV_ATIVIDADE', 'PV'], ['PV_ATV_TIPO', 'PV'], ['VAR_DOC_B1', 'VAR'], ['VAR_ITEM_KM', 'VAR'],
-  ['VAR_ITEM_HEX', 'VAR'], ['VAR_ITEM_COMB', 'VAR'], ['VAR_ITEM_RET', 'VAR'], ['VAR_ITEM_AVA', 'VAR'], ['VAR_ITEM_MULTA', 'VAR'], ['VAR_CARTAO_B1', 'VAR'], ['VAR_CONTA_PIX', 'VAR']]) {
+  ['VAR_ITEM_HEX', 'VAR'], ['VAR_ITEM_COMB', 'VAR'], ['VAR_ITEM_RET', 'VAR'], ['VAR_ITEM_AVA', 'VAR'], ['VAR_ITEM_MULTA', 'VAR'], ['VAR_ITEM_PEDAGIO', 'VAR'], ['VAR_CARTAO_B1', 'VAR'], ['VAR_CONTA_PIX', 'VAR']]) {
   PARAMETROS.push({ k, mod, grupo: 'SAP B1', rotulo: k, tipo: 'b1', tela: 'b1' });
 }
 // Antigos (checklists em texto): continuam aceitos só como reserva quando não há checklist cadastrado.

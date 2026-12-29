@@ -10,7 +10,7 @@ const fVar = { loja: '', dias: 30 };
 /** Bloco do varejo de veículos (indicadores por loja e período). */
 async function blocoVarejo(box, go, can) {
   const v = await get(`/var/indicadores${qs(fVar)}`);
-  const ext = [['HEX', 'Horas extras'], ['KM', 'Km excedente'], ['COMB', 'Combustível'], ['RET', 'Devolução em outra loja'], ['AVA', 'Avarias']];
+  const ext = [['HEX', 'Horas extras'], ['KM', 'Km excedente'], ['COMB', 'Combustível'], ['RET', 'Devolução em outra loja'], ['AVA', 'Avarias'], ['PED', 'Pedágios repassados']];
   const totExt = ext.reduce((s, [k]) => s + v.extras[k], 0);
   const canais = Object.entries(v.reservas.canais).sort((a, b) => b[1] - a[1]);
   const totCanais = canais.reduce((s, [, n]) => s + n, 0);

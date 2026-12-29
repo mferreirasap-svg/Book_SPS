@@ -384,6 +384,7 @@ export function createRetailService({ repos, audit, config }) {
       U_LojaDev: loja, U_DtDev: dev, U_KmDev: km, U_CombDev: combDev, U_ChkDev: chk, U_FotosDev: JSON.stringify(fotos), U_Total: calc.total, U_Status: 'DEV',
       [RA2]: calc.linhas.map((l) => ({ U_Tipo: l.tipo, U_Descr: l.descr.slice(0, 150), U_Qtd: l.qtd, U_Preco: l.preco, U_Total: l.total, U_ItemCode: l.itemCode, U_Memoria: l.memoria })),
     }, r.U_Versao, { replaceLines: true });
+    await levarPedagios(c0, id);
     // carro vai para preparação (limpeza/abastecimento) na loja onde foi devolvido
     await sl.request('PATCH', `${SET.ATV}('${at.Code}')`, { U_Status: 'PRE', U_Loja: loja, U_Medidor: km, U_RacAtual: 0, U_Versao: (Number(at.U_Versao) || 0) + 1 });
     audit.record(req, { action: 'devolucao', entity: 'varejo_contrato', id, after: { loja, dev, km, total: calc.total } });
@@ -561,7 +562,7 @@ export function createRetailService({ repos, audit, config }) {
       receitaCarroDia: frota.length ? round2(receita / (frota.length * dias)) : 0,
       ticketMedio: fechados.length ? round2(receita / fechados.length) : 0,
       adicionais: { receita: soma(['PROT', 'ADIC']), pctContratos: retiradas.length ? comExtra.length / retiradas.length : 0, contratos: retiradas.length },
-      extras: { HEX: soma(['HEX']), KM: soma(['KM']), COMB: soma(['COMB']), RET: soma(['RET']), AVA: soma(['AVA']) },
+      extras: { HEX: soma(['HEX']), KM: soma(['KM']), COMB: soma(['COMB']), RET: soma(['RET']), AVA: soma(['AVA']), PED: soma(['PED']) },
       reservas: { canais, noShow: nsh, atendidas: atd, taxaNoShow: nsh + atd ? nsh / (nsh + atd) : 0 },
       hoje: {
         retiradas: res.filter((r) => r.U_Status === 'CNF' && daLoja(r.U_LojaRet) && d10(r.U_DtRet) === hoje0).length,
@@ -614,6 +615,122 @@ export function createRetailService({ repos, audit, config }) {
     return { comp: c, ate: fim, acordos: out };
   }
 
+  /* ---------------- pedágios (extrato da tag) ---------------- */
+
+  /** Lê o extrato: uma passagem por linha — placa; data e hora; praça; valor (separador ; , ou tab; data dd/mm/aaaa hh:mm ou ISO). */
+  function lerExtrato(texto) {
+    const out = [];
+    const erros = [];
+    String(texto || '').split(/\r?\n/).forEach((ln, i) => {
+      if (!ln.trim()) return;
+      const c = ln.split(/[;\t]/.test(ln) ? /[;\t]/ : ',').map((x) => x.trim().replace(/^"|"$/g, ''));
+      if (c.length < 4) return erros.push(`linha ${i + 1}: esperado placa; data e hora; praça; valor`);
+      const placa = c[0].toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(placa)) return i === 0 ? undefined : erros.push(`linha ${i + 1}: placa inválida (${c[0]})`);
+      const m = c[1].match(/^(\d{2})\/(\d{2})\/(\d{4})[ T](\d{2}):(\d{2})/) || c[1].match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+      if (!m) return erros.push(`linha ${i + 1}: data e hora inválidas (${c[1]})`);
+      const dt = m[1].length === 4 ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}` : `${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}`;
+      const valor = round2(Number(c.slice(3).join(',').replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3})/g, '').replace(',', '.')));
+      if (!(valor > 0)) return erros.push(`linha ${i + 1}: valor inválido`);
+      out.push({ placa, dt, praca: str(c[2], 100), valor });
+    });
+    return { linhas: out, erros };
+  }
+
+  async function racNaHora(ativo, quando) {
+    const racs = (await V.contratos.all()).filter((r) => r.U_Ativo === ativo && r.U_Status !== 'CAN');
+    return racs.find((r) => r.U_DtRet <= quando && (r.U_Status === 'ABE' ? true : r.U_DtDev >= quando)) || null;
+  }
+
+  /** Coloca no contrato devolvido (ou do acordo ainda não faturado) as passagens pendentes dele. */
+  async function levarPedagios(c0, racEntry) {
+    const pend = (await V.pedagios.all()).filter((p) => Number(p.U_RacEntry) === Number(racEntry) && p.U_Status === 'PEN');
+    if (!pend.length) return 0;
+    const r = await V.contratos.get(racEntry);
+    const aceita = r.U_Status === 'DEV' || (r.U_Status === 'FEC' && r.U_DocType === 'MEN' && !Number(r.U_DocEntryB1));
+    if (!aceita) return 0;
+    const taxa = Number(c0.VAR_PED_TAXA) || 0;
+    const novas = pend.map((p) => ({ U_Tipo: 'PED', U_Descr: `Pedágio ${p.U_Praca} em ${p.U_DtHora.replace('T', ' ')}`.slice(0, 150), U_Qtd: 1, U_Preco: Number(p.U_Valor),
+      U_Total: Number(p.U_Valor), U_ItemCode: c0.VAR_ITEM_PEDAGIO, U_Memoria: `Extrato da tag ${p.Code}` }));
+    if (taxa > 0) novas.push({ U_Tipo: 'PED', U_Descr: 'Taxa administrativa de pedágio', U_Qtd: pend.length, U_Preco: taxa, U_Total: round2(taxa * pend.length),
+      U_ItemCode: c0.VAR_ITEM_PEDAGIO, U_Memoria: `${pend.length} passagem(ns) × ${taxa}` });
+    const soma = round2(novas.reduce((s, l) => s + l.U_Total, 0));
+    await V.contratos.update(racEntry, { U_Total: round2(Number(r.U_Total) + soma), [RA2]: [...r[RA2], ...novas] }, r.U_Versao, { replaceLines: true });
+    for (const p of pend) await V.pedagios.patch(p.Code, { U_Status: 'COB' });
+    return pend.length;
+  }
+
+  async function importarPedagios(req, { texto }) {
+    const c0 = await cfg();
+    const { linhas, erros } = lerExtrato(texto);
+    if (!linhas.length) throw badRequest(erros[0] || 'Cole o extrato da operadora: placa; data e hora; praça; valor.');
+    const [ativos, ja] = await Promise.all([sl.getAll(SET.ATV), V.pedagios.all()]);
+    const chave = (p) => `${p.placa || p.U_Placa}|${p.dt || p.U_DtHora}|${Number(p.valor ?? p.U_Valor).toFixed(2)}`;
+    const vistos = new Set(ja.map(chave));
+    const lote = `PED-${agora().replace(/\D/g, '').slice(0, 12)}-${ja.length + 1}`;
+    const res = { lote, importadas: 0, repetidas: 0, semCarro: [], porSituacao: { PEN: 0, COB: 0, EMP: 0 }, erros };
+    const tocados = new Set();
+    let n = ja.length;
+    for (const p of linhas) {
+      if (vistos.has(chave(p))) { res.repetidas += 1; continue; }
+      vistos.add(chave(p));
+      const at = ativos.find((a) => String(a.U_Placa || '').replace(/[^A-Z0-9]/gi, '').toUpperCase() === p.placa);
+      if (!at) { res.semCarro.push(p.placa); continue; }
+      const rac = await racNaHora(at.Code, p.dt);
+      n += 1;
+      const code = `${lote}-${String(n).padStart(4, '0')}`;
+      await V.pedagios.create({ Code: code, Name: code, U_Placa: p.placa, U_Ativo: at.Code, U_DtHora: p.dt, U_Praca: p.praca, U_Valor: p.valor, U_RacEntry: rac?.DocEntry || 0,
+        U_CardCode: rac?.U_CardCode || '', U_Status: rac ? 'PEN' : 'EMP', U_DocB1: 0, U_Lote: lote });
+      res.importadas += 1;
+      if (rac) tocados.add(rac.DocEntry); else res.porSituacao.EMP += 1;
+    }
+    for (const id of tocados) await levarPedagios(c0, id);
+    const agoraLote = (await V.pedagios.all()).filter((p) => p.U_Lote === lote);
+    res.porSituacao.PEN = agoraLote.filter((p) => p.U_Status === 'PEN').length;
+    res.porSituacao.COB = agoraLote.filter((p) => p.U_Status === 'COB').length;
+    audit.record(req, { action: 'importar_pedagios', entity: 'varejo_pedagio', id: lote, after: res });
+    return res;
+  }
+
+  async function pedagios({ status } = {}) {
+    const [lista, racs] = await Promise.all([V.pedagios.all(), V.contratos.all()]);
+    const porId = new Map(racs.map((r) => [r.DocEntry, r]));
+    return lista.filter((p) => !status || p.U_Status === status).sort((a, b) => (a.U_DtHora < b.U_DtHora ? 1 : -1)).map((p) => {
+      const r = porId.get(Number(p.U_RacEntry));
+      return { ...p, rac: r ? { DocEntry: r.DocEntry, DocNum: r.DocNum, U_CardName: r.U_CardName, U_Status: r.U_Status, U_Acordo: r.U_Acordo || '' } : null };
+    });
+  }
+
+  /** Repasse das passagens de contratos já fechados: uma nota por contrato no SAP B1, com a taxa administrativa. */
+  async function repassarPedagios(req, { rac }) {
+    const c0 = await cfg();
+    const r = await V.contratos.get(rac);
+    if (!r) throw notFound('Contrato de varejo');
+    if (await levarPedagios(c0, rac)) return { noContrato: true, contrato: await contrato(rac) };
+    const pend = (await V.pedagios.all()).filter((p) => Number(p.U_RacEntry) === Number(rac) && p.U_Status === 'PEN');
+    if (!pend.length) throw badRequest('Nenhuma passagem a repassar neste contrato.');
+    if (r.U_Status !== 'FEC') throw badRequest('O contrato ainda está em uso: as passagens entram na devolução.');
+    const taxa = Number(c0.VAR_PED_TAXA) || 0;
+    const loja = await V.lojas.get(r.U_LojaRet);
+    const doc = await sl.request('POST', 'Invoices', { CardCode: r.U_CardCode, DocDate: hoje(), DocDueDate: hoje(), U_SPS_RacEntry: r.DocEntry,
+      Comments: `Pedágios da locação ${r.DocNum} — placa ${r.U_Placa} (${pend.length} passagem(ns))`.slice(0, 254),
+      ...(Number(loja?.U_Filial) ? { BPL_IDAssignedToInvoice: Number(loja.U_Filial) } : {}),
+      DocumentLines: [...pend.map((p) => ({ ItemCode: c0.VAR_ITEM_PEDAGIO, Quantity: 1, UnitPrice: Number(p.U_Valor), FreeText: `${p.U_Praca} ${p.U_DtHora.replace('T', ' ')}`.slice(0, 100) })),
+        ...(taxa > 0 ? [{ ItemCode: c0.VAR_ITEM_PEDAGIO, Quantity: pend.length, UnitPrice: taxa, FreeText: 'Taxa administrativa de pedágio' }] : [])] });
+    for (const p of pend) await V.pedagios.patch(p.Code, { U_Status: 'FAT', U_DocB1: doc.DocNum });
+    audit.record(req, { action: 'repassar_pedagios', entity: 'varejo_contrato', id: rac, after: { nota: doc.DocNum, passagens: pend.length } });
+    return { nota: doc.DocNum, passagens: pend.length, total: round2(pend.reduce((s, p) => s + Number(p.U_Valor), 0) + taxa * pend.length) };
+  }
+
+  async function assumirPedagio(req, code) {
+    const p = await V.pedagios.get(code);
+    if (!p) throw notFound('Passagem');
+    if (p.U_Status !== 'PEN') throw badRequest('Só passagens a repassar podem virar custo da empresa.');
+    await V.pedagios.patch(code, { U_Status: 'EMP' });
+    audit.record(req, { action: 'assumir_pedagio', entity: 'varejo_pedagio', id: code });
+    return V.pedagios.get(code);
+  }
+
   /** Quadro da loja: retiradas e devoluções do dia, atrasados, contratos a fechar e a frota por situação. */
   async function quadro({ loja, data }) {
     const dia = d10(data) || agora().slice(0, 10);
@@ -635,5 +752,5 @@ export function createRetailService({ repos, audit, config }) {
   }
 
   return { cadastros, salvarCadastro, salvarTarifa, escolherTarifa, disponibilidade, cotar, reservar, reservas, cancelarReserva, retirar, devolver, fechar,
-    liberarCarro, contrato, contratos, quadro, indicadores, faturaAcordos, CANAIS };
+    liberarCarro, contrato, contratos, quadro, indicadores, faturaAcordos, importarPedagios, pedagios, repassarPedagios, assumirPedagio, CANAIS };
 }

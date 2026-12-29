@@ -257,4 +257,23 @@ export async function montarV9({ S, h, tenta }) {
     await tenta(() => S.varejo.fechar({ user: { login: 'balcao.cnf', perms: ['var.desconto'] } }, fec.DocEntry, {}));
     await tenta(() => S.varejo.liberarCarro({ user: { login: 'balcao.cnf', perms: [] } }, 'VAR-010'));
   }
+
+  // extrato da tag de pedágio: cada passagem acha a locação pela placa e pelo horário
+  const racs = await tenta(() => S.varejo.contratos({})) || [];
+  const meio = (r) => addHoras(r.U_DtRet, 3);
+  const br = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} ${iso.slice(11, 16)}`;
+  const aberto = racs.find((r) => r.U_Ativo === 'VAR-002' && r.U_Status === 'ABE');
+  const devolvido = racs.find((r) => r.U_Ativo === 'VAR-006' && r.U_Status === 'DEV');
+  const fechado = racs.find((r) => r.U_Status === 'FEC' && !r.U_Acordo && r.U_Ativo !== 'VAR-006');
+  const doAcordo = racs.find((r) => r.U_Status === 'FEC' && r.U_Acordo && !Number(r.U_DocEntryB1));
+  const linhas = [
+    aberto && `${aberto.U_Placa};${br(meio(aberto))};Praça Betim BR-381;12,40`,
+    devolvido && `${devolvido.U_Placa};${br(meio(devolvido))};Praça Itatiaiuçu BR-381;9,80`,
+    devolvido && `${devolvido.U_Placa};${br(addHoras(devolvido.U_DtRet, 30))};Praça Itatiaiuçu BR-381;9,80`,
+    fechado && `${fechado.U_Placa};${br(meio(fechado))};Praça Sete Lagoas MG-424;7,30`,
+    doAcordo && `${doAcordo.U_Placa};${br(meio(doAcordo))};Praça Pedro Leopoldo MG-010;6,90`,
+    aberto && `${aberto.U_Placa};${br(mais(-24 * 45))};Praça Betim BR-381;12,40`,
+  ].filter(Boolean);
+  if (linhas.length) await tenta(() => S.varejo.importarPedagios(op, { texto: ['placa;data e hora;praça;valor', ...linhas].join('\n') }));
+
 }

@@ -1,7 +1,7 @@
 // Estruturas do Áster Rental no SAP B1: tabelas (UDT), campos (UDF) e objetos (UDO).
 // O instalador cria tudo pela Service Layer. Ao mudar algo aqui, incremente SCHEMA_VERSION.
 
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 export const SET = {
   ATV: 'SPSLATV',
@@ -37,6 +37,7 @@ export const SET = {
   ADI: 'U_SPS_LADI',
   TRL: 'U_SPS_LTRL',
   ACO: 'U_SPS_LACO',
+  PED: 'U_SPS_LPED',
   RES: 'SPSLRES',
   RAC: 'SPSLRAC',
 };
@@ -359,7 +360,7 @@ SCHEMA.fields['@SPS_LCHK'] = [F('Uso', 'A', 'Onde é usado', { size: 3, vv: { MO
     ['SPS_LTAR', 'Varejo - Tarifário', 'bott_NoObject'], ['SPS_LTA1', 'Varejo - Tarifas por categoria', 'bott_NoObject'], ['SPS_LADI', 'Varejo - Adicionais', 'bott_NoObject'],
     ['SPS_LTRL', 'Varejo - Devolução entre lojas', 'bott_NoObject'], ['SPS_LRES', 'Varejo - Reservas', 'bott_Document'], ['SPS_LRE1', 'Varejo - Adicionais da reserva', 'bott_DocumentLines'],
     ['SPS_LRAC', 'Varejo - Contratos', 'bott_Document'], ['SPS_LRA1', 'Varejo - Condutores', 'bott_DocumentLines'], ['SPS_LRA2', 'Varejo - Cobranças', 'bott_DocumentLines'],
-    ['SPS_LRA3', 'Varejo - Pagamentos', 'bott_DocumentLines'], ['SPS_LACO', 'Varejo - Acordos corporativos', 'bott_NoObject']]) SCHEMA.tables.push({ TableName, TableDescription, TableType });
+    ['SPS_LRA3', 'Varejo - Pagamentos', 'bott_DocumentLines'], ['SPS_LACO', 'Varejo - Acordos corporativos', 'bott_NoObject'], ['SPS_LPED', 'Varejo - Pedágios', 'bott_NoObject']]) SCHEMA.tables.push({ TableName, TableDescription, TableType });
   Object.assign(SCHEMA.fields, {
     '@SPS_LLOJ': [F('Filial', 'N', 'Filial (BPLId)'), F('Deposito', 'A', 'Depósito', { size: 8 }), F('Endereco', 'A', 'Endereço', { size: 150 }), F('Cidade', 'A', 'Cidade', { size: 50 }),
       F('UF', 'A', 'UF', { size: 2 }), F('Fone', 'A', 'Telefone', { size: 30 }), F('Horario', 'A', 'Horário', { size: 100 }), F('Aeroporto', 'A', 'Aeroporto', { size: 1, vv: SN }),
@@ -377,6 +378,10 @@ SCHEMA.fields['@SPS_LCHK'] = [F('Uso', 'A', 'Onde é usado', { size: 3, vv: { MO
       F('Obrig', 'A', 'Obrigatório', { size: 1, vv: SN }), F('ItemCode', 'A', 'Item de faturamento', { size: 50 }), F('Ativo', 'A', 'Ativo', { size: 1, vv: SN, def: 'S' })],
     '@SPS_LACO': [F('CardCode', 'A', 'Empresa (cliente SAP)', { size: 15 }), F('Faturamento', 'A', 'Faturamento', { size: 3, vv: { MEN: 'Fatura mensal', BAL: 'Paga no balcão' }, def: 'MEN' }),
       F('Garantia', 'A', 'Exige garantia', { size: 1, vv: SN, def: 'N' }), F('Prazo', 'N', 'Prazo de vencimento (dias)'), F('Ativo', 'A', 'Ativo', { size: 1, vv: SN, def: 'S' })],
+    '@SPS_LPED': [F('Placa', 'A', 'Placa', { size: 10 }), F('Ativo', 'A', 'Carro', { size: 50 }), F('DtHora', 'A', 'Passagem', { size: 16 }), F('Praca', 'A', 'Praça', { size: 100 }),
+      F('Valor', 'P', 'Valor'), F('RacEntry', 'N', 'Contrato de varejo'), F('CardCode', 'A', 'Cliente', { size: 15 }),
+      F('Status', 'A', 'Situação', { size: 3, vv: { PEN: 'A repassar', COB: 'No contrato', FAT: 'Faturado', EMP: 'Custo da empresa' } }), F('DocB1', 'N', 'Nota no SAP B1'),
+      F('Lote', 'A', 'Importação', { size: 30 })],
     '@SPS_LTRL': [F('LojaOrig', 'A', 'Loja de retirada', { size: 20 }), F('LojaDest', 'A', 'Loja de devolução', { size: 20 }), F('Valor', 'P', 'Taxa'), F('Permitido', 'A', 'Permitido', { size: 1, vv: SN, def: 'S' })],
     '@SPS_LRES': [F('CardCode', 'A', 'Cliente', { size: 15 }), F('Nome', 'A', 'Nome', { size: 100 }), F('Doc', 'A', 'CPF/CNPJ', { size: 20 }), F('Email', 'A', 'E-mail', { size: 100 }),
       F('Fone', 'A', 'Telefone', { size: 30 }), F('Canal', 'A', 'Canal', { size: 3 }), F('Categoria', 'A', 'Categoria', { size: 20 }), F('LojaRet', 'A', 'Loja de retirada', { size: 20 }),
@@ -521,6 +526,8 @@ export const CFG_DEFAULTS = {
   VAR_ITEM_RET: 'SLOCV-RET',
   VAR_ITEM_AVA: 'SLOCV-AVA',
   VAR_ITEM_MULTA: 'SLOCV-MUL',
+  VAR_ITEM_PEDAGIO: 'SLOCV-PED',
+  VAR_PED_TAXA: '0',
   VAR_MULTA_TAXA: '50',
   VAR_CARTAO_B1: '1',
   VAR_CONTA_PIX: '',

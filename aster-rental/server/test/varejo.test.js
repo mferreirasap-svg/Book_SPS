@@ -179,3 +179,36 @@ test('acordo corporativo: tarifa da empresa, sem garantia, fecha sem cobrança e
   assert.ok(nota.DocumentLines.every((l) => /Loc\. \d+/.test(l.FreeText)));
   assert.equal((await admin.get(`/api/var/acordos/fatura?comp=${comp}`)).body.acordos.length, 0, 'não fatura duas vezes');
 });
+
+test('pedágio: extrato da tag acha a locação, entra na devolução, repassa contrato fechado e o resto é custo da empresa', async () => {
+  await admin.put('/api/config', { VAR_PED_TAXA: '2' }).catch(() => {});
+  const carro = b1.db.sets.SPSLATV.find((a) => a.Code === 'VAR-012');
+  const placa = carro.U_Placa;
+  const ret = addHoras(agora(), -30);
+  const r = await admin.post('/api/var/contratos', { ativo: 'VAR-012', categoria: carro.U_CatVar, lojaRet: carro.U_Loja, lojaDev: carro.U_Loja, dtRet: ret, dtDevPrev: addHoras(ret, 48),
+    cliente: { nome: 'Ana Souza', doc: '12345678909' }, condutores: [condutor], checklist: await okChk(), garantia: { forma: 'PIX' } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const br = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} ${iso.slice(11, 16)}`;
+  const extrato = ['placa;data;praça;valor', `${placa};${br(addHoras(ret, 2))};Praça Betim;12,40`, `${placa};${br(addHoras(ret, -72))};Praça Sete Lagoas;9,10`,
+    `${placa};${br(addHoras(ret, 2))};Praça Betim;12,40`].join('\n');
+  const imp = await admin.post('/api/var/pedagios/importar', { texto: extrato });
+  assert.equal(imp.status, 200, JSON.stringify(imp.body));
+  assert.equal(imp.body.importadas, 2);
+  assert.equal(imp.body.repetidas, 1, 'a mesma passagem não entra duas vezes');
+  assert.equal(imp.body.porSituacao.EMP, 1, 'sem locação na hora: custo da empresa');
+  assert.equal(imp.body.porSituacao.PEN, 1);
+  const dev = await admin.post(`/api/var/contratos/${r.body.DocEntry}/devolver`, { dtDev: addHoras(ret, 26), km: r.body.U_KmRet + 100, combDev: 8, checklist: await okChk() });
+  assert.equal(dev.status, 200, JSON.stringify(dev.body));
+  const ped = dev.body.SPS_LRA2Collection.filter((l) => l.U_Tipo === 'PED');
+  assert.equal(ped.reduce((s, l) => s + l.U_Total, 0), 12.4 + (ped.length > 1 ? 2 : 0));
+  await admin.post(`/api/var/contratos/${r.body.DocEntry}/fechar`, {});
+  // passagem que chega depois do fechamento: repasse em nota própria
+  const tarde = await admin.post('/api/var/pedagios/importar', { texto: `${placa};${br(addHoras(ret, 20))};Praça Igarapé;7,30` });
+  assert.equal(tarde.body.porSituacao.PEN, 1);
+  const rep = await admin.post('/api/var/pedagios/repassar', { rac: r.body.DocEntry });
+  assert.equal(rep.status, 200, JSON.stringify(rep.body));
+  const nota = b1.db.sets.Invoices.find((i) => i.DocNum === rep.body.nota);
+  assert.equal(nota.U_SPS_RacEntry, r.body.DocEntry);
+  const lista = (await admin.get('/api/var/pedagios')).body.filter((p) => p.U_Placa === placa);
+  assert.deepEqual(lista.map((p) => p.U_Status).sort(), ['COB', 'EMP', 'FAT']);
+});
