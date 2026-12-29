@@ -30,8 +30,9 @@ function validarNativo(db, set, rec) {
     }
     if (l.ItemCode && !has('Items', 'ItemCode', l.ItemCode)) fail(400, `Invalid item code '${l.ItemCode}' (-10)`, -10);
     for (const sn of l.SerialNumbers || []) {
-      const ok = (db.sets.SerialNumberDetails || []).some((x) => x.ItemCode === l.ItemCode && x.SerialNumber === sn.InternalSerialNumber);
-      if (!ok) fail(400, `Serial number '${sn.InternalSerialNumber}' not found for item '${l.ItemCode}' (-10)`, -10);
+      const det = (db.sets.SerialNumberDetails || []).find((x) => x.ItemCode === l.ItemCode && x.SerialNumber === sn.InternalSerialNumber);
+      if (!det) fail(400, `Serial number '${sn.InternalSerialNumber}' not found for item '${l.ItemCode}' (-10)`, -10);
+      if (set === 'DeliveryNotes' && det._comCliente) fail(400, `Serial number '${sn.InternalSerialNumber}' is not available in warehouse (-10)`, -10);
     }
     for (const w of [l.WarehouseCode, l.FromWarehouseCode]) if (w && !has('Warehouses', 'WarehouseCode', w)) fail(400, `Invalid warehouse '${w}' (-10)`, -10);
   }
@@ -292,6 +293,15 @@ export class MockServiceLayer {
         if (coll.some((r) => r[kf] == rec[kf])) fail(400, 'This entry already exists in the following tables (ODBC -2035)', -2035);
       }
       coll.push(rec);
+      // situação da série: entrega leva ao cliente, devolução traz de volta (o B1 guarda isso em OSRI/OSRQ)
+      if (set === 'DeliveryNotes' || set === 'Returns') {
+        for (const l of rec.DocumentLines || []) {
+          for (const sn of l.SerialNumbers || []) {
+            const det = (db.sets.SerialNumberDetails || []).find((x) => x.ItemCode === l.ItemCode && x.SerialNumber === sn.InternalSerialNumber);
+            if (det) det._comCliente = set === 'DeliveryNotes';
+          }
+        }
+      }
       return clone(rec);
     }
 

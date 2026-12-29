@@ -187,3 +187,31 @@ test('base de apresentação: monta tudo pelas regras do sistema, com um único 
   assert.equal(s.SPSLCHA.filter((t) => !t.U_CardCode).length, 1, 'um chamado de não cliente (vai ao B1 quando virar lead)');
   assert.ok(s.U_SPS_LPES.filter((p) => p.U_Nota >= 0).length >= 10);
 });
+
+test('conferência de séries: aponta documento cancelado no B1, gera de novo e o B1 recusa série que já está com cliente', async () => {
+  const r = (await admin.get('/api/integration/serials/check')).body;
+  assert.equal(r.desligado, false);
+  assert.equal(Object.values(r.resumo).reduce((s, n) => s + n, 0), r.linhas.length);
+  assert.ok(r.linhas.some((l) => l.situacao === 'DIV' && l.status === 'LOC' && !l.mov), 'locado sem entrega (base migrada) aparece');
+  const ok = r.linhas.find((l) => l.situacao === 'OK' && l.mov && l.mov.docNum);
+  assert.ok(ok, 'há equipamento com documento nativo válido');
+  // o B1 não deixa sair para o cliente uma série que já está com cliente
+  const det = sets().SerialNumberDetails.find((s) => s.SerialNumber === ok.serie);
+  const antes = det._comCliente;
+  det._comCliente = true;
+  await assert.rejects(() => b1.request('POST', 'DeliveryNotes', { CardCode: 'C0001', DocumentLines: [{ ItemCode: ok.item, Quantity: 1, WarehouseCode: '01',
+    SerialNumbers: [{ InternalSerialNumber: ok.serie, Quantity: 1 }] }] }), /not available/);
+  det._comCliente = antes;
+  // documento cancelado no B1: a conferência aponta e gera de novo
+  const obj = ok.status === 'LOC' ? 'DeliveryNotes' : 'Returns';
+  const doc = sets()[obj].find((d) => d.DocNum === ok.mov.docNum);
+  doc.Cancelled = 'tYES';
+  if (obj === 'DeliveryNotes') det._comCliente = false; // cancelar a entrega devolve a série ao estoque
+  const l2 = (await admin.get('/api/integration/serials/check')).body.linhas.find((l) => l.ativo === ok.ativo);
+  assert.equal(l2.situacao, 'DOC', JSON.stringify(l2));
+  assert.equal(l2.gerar, ok.mov.DocEntry);
+  const g = await admin.post(`/api/integration/serials/check/${l2.gerar}`, {});
+  assert.equal(g.status, 200, JSON.stringify(g.body));
+  assert.equal(g.body.ok, true, JSON.stringify(g.body));
+  assert.equal((await admin.get('/api/integration/serials/check')).body.linhas.find((l) => l.ativo === ok.ativo).situacao, 'OK');
+});

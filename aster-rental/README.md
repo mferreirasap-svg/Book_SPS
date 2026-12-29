@@ -241,6 +241,9 @@ Módulo **VAR** (depende de veículos), ligado pelo segmento "Varejo de veículo
 - **Reservas:** cotação com disponibilidade por categoria (frota + chegadas − reservas, com overbooking), cancelamento e não comparecimento.
 - **Lojas e tarifas:** lojas (filial e depósito do B1), categorias (ACRISS, idade, garantia, item da diária), tabelas de preço por canal, loja e acordo
   corporativo, proteções e adicionais, taxas entre lojas.
+- **Conferência de séries:** em Integração SAP B1 › Conferência de séries, cada equipamento com item e nº de série mostra onde o Áster diz que ele está
+  e o último documento nativo (entrega, devolução ou transferência). Locado sem remessa válida, ou no pátio sem o retorno, aparece com o botão
+  "Gerar no B1"; documento cancelado no B1 também é apontado. O simulador do B1 recusa remessa de série que já está com cliente, como o B1 real.
 - **Parâmetros por filial (locação para empresas):** em Configurações › Parâmetros, "Valores para" lista as filiais do SAP B1 (BusinessPlaces).
   Valem por filial (`NOME@F<BPLId>`): nome nos impressos, conferência e alçada de abono do faturamento, conferência e foto da leitura de campo,
   foto obrigatória na vistoria e os prazos de SLA. A regra usa a filial do contrato, da OS ou do chamado (`daFilial` em `server/src/config/catalogo.js`).
@@ -297,7 +300,6 @@ Tela **Configuração › Integração SAP B1**:
 
 ## Próximos passos
 
-- Equipamento como número de série do B1, com nota de remessa e de retorno (`DeliveryNotes` e `Returns`) na entrega e na devolução.
 - Fotos (movimentação, leitura, OS, comprovantes) como anexos nativos do B1 (`Attachments2`) e modo offline no celular.
 - Proposta e pré-contrato a partir de cotação e pedido do B1.
 - Envio da fatura, do extrato e da pesquisa de satisfação por e-mail (hoje a pesquisa é gerada e o link pode ser copiado).

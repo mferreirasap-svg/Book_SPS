@@ -399,5 +399,80 @@ export function createIntegrationService({ repos, audit }) {
     return out;
   }
 
-  return { movimento, chamado, atividade, extrasDocumento, usoLinha, listas, enderecos, estrutura, prontidao, listLog, reprocessar, seriesDisponiveis, importarSeries };
+  /* ---------------- conferência das séries: Áster × documentos nativos ---------------- */
+
+  /**
+   * Para cada equipamento com item e nº de série: onde o Áster diz que ele está e qual foi o último documento de remessa/retorno no B1.
+   * Locado precisa ter a remessa (entrega ou transferência) válida no B1; no pátio, a última nota precisa ser o retorno.
+   */
+  async function conferenciaSeries() {
+    const c0 = await cfg();
+    if (c0.B1_REMESSA === 'NAO') return { desligado: true, linhas: [] };
+    const transf = c0.B1_REMESSA === 'TRANSF';
+    const [ativos, movs] = await Promise.all([repos.assets.all(), sl.getAll(query(SET.MOV, { orderby: 'DocEntry asc' }))]);
+    // último evento de cada ativo: REM (saiu para o cliente) ou RET (voltou)
+    const ult = {};
+    for (const m of movs) {
+      const ev = (ativo, sentido) => (ult[ativo] = { sentido, mov: m });
+      if (m.U_Tipo === 'ENT') ev(m.U_Ativo, 'REM');
+      if (m.U_Tipo === 'DEV') ev(m.U_Ativo, 'RET');
+      if (m.U_Tipo === 'SUB') { ev(m.U_Ativo, 'RET'); if (m.U_AtivoNovo) ev(m.U_AtivoNovo, 'REM'); }
+    }
+    const existe = {};
+    const docOk = async (obj, entry) => {
+      const k = `${obj}:${entry}`;
+      if (!(k in existe)) {
+        try {
+          const d = await sl.request('GET', `${obj}(${Number(entry)})`);
+          existe[k] = d && d.Cancelled !== 'tYES' ? d : null;
+        } catch {
+          existe[k] = null;
+        }
+      }
+      return existe[k];
+    };
+    const linhas = [];
+    for (const a of ativos.filter((x) => x.U_Status !== 'BAI' && x.U_Varejo !== 'S')) {
+      const e = ult[a.Code];
+      const base = { ativo: a.Code, nome: a.Name, item: a.U_ItemBem || '', serie: a.U_Serie || '', status: a.U_Status, contrato: Number(a.U_CtrAtual) || 0,
+        mov: e ? { DocEntry: e.mov.DocEntry, DocNum: e.mov.DocNum, tipo: e.mov.U_Tipo, data: d10(e.mov.U_Data), docTipo: e.mov.U_DocTipo || '', docNum: Number(e.mov.U_DocNumB1) || 0 } : null };
+      if (!a.U_ItemBem || !a.U_Serie) { linhas.push({ ...base, situacao: 'CAD', msg: 'Sem item do bem ou nº de série: não gera remessa.' }); continue; }
+      const locado = a.U_Status === 'LOC';
+      if (!e) {
+        linhas.push({ ...base, ...(locado ? { situacao: 'DIV', msg: 'Locado sem entrega registrada no Áster (base migrada?): confira se a remessa existe no B1.' } : { situacao: 'OK', msg: 'No pátio, sem remessa.' }) });
+        continue;
+      }
+      if (locado !== (e.sentido === 'REM')) {
+        linhas.push({ ...base, situacao: 'DIV', msg: locado ? 'Locado, mas a última movimentação é retorno.' : 'No pátio, mas a última movimentação é entrega (falta a devolução).' });
+        continue;
+      }
+      // documento nativo do evento
+      const esperado = transf ? 'TRANSF' : e.sentido === 'REM' ? 'ENTREGA' : 'DEVOLUCAO';
+      const temDoc = new RegExp(esperado).test(base.mov.docTipo);
+      const entry = Number(e.mov.U_DocEntryB1) || 0;
+      // na substituição o nº guardado é o da última nota (a remessa do equipamento novo)
+      const conferivel = entry && (e.mov.U_Tipo !== 'SUB' || e.sentido === 'REM');
+      const obj = transf ? 'StockTransfers' : e.sentido === 'REM' ? 'DeliveryNotes' : 'Returns';
+      if (!temDoc) {
+        linhas.push({ ...base, situacao: 'DOC', msg: `${e.sentido === 'REM' ? 'Remessa' : 'Retorno'} sem documento no B1: gere pelo monitor ou aqui.`, gerar: e.mov.DocEntry });
+        continue;
+      }
+      if (conferivel && !(await docOk(obj, entry))) {
+        linhas.push({ ...base, situacao: 'DOC', msg: `O documento ${entry} (${obj}) não existe ou foi cancelado no B1.`, gerar: e.mov.DocEntry });
+        continue;
+      }
+      linhas.push({ ...base, situacao: 'OK', msg: locado ? `Com o cliente — ${transf ? 'transferência' : 'entrega'} nº ${base.mov.docNum}.` : `No pátio — retorno nº ${base.mov.docNum}.` });
+    }
+    const resumo = Object.fromEntries(['OK', 'DOC', 'DIV', 'CAD'].map((k) => [k, linhas.filter((l) => l.situacao === k).length]));
+    return { desligado: false, modo: c0.B1_REMESSA, resumo, linhas };
+  }
+
+  async function gerarDocumentoSerie(req, movEntry) {
+    const out = await movimento(req, Number(movEntry), { reprocesso: true });
+    audit.record(req, { action: 'gerar_remessa', entity: 'movimentacao', id: movEntry, after: out });
+    return out;
+  }
+
+  return { movimento, chamado, atividade, extrasDocumento, usoLinha, listas, enderecos, estrutura, prontidao, listLog, reprocessar, seriesDisponiveis, importarSeries,
+    conferenciaSeries, gerarDocumentoSerie };
 }

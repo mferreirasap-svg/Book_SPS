@@ -18,6 +18,8 @@ export default async function integracaoRoutes(app, { deps }) {
   app.get('/integration/readiness', { preHandler: can('admin.instalar', 'admin.parametros') }, async () => integ.prontidao());
   app.get('/integration/log', { preHandler: can('admin.instalar', 'admin.parametros') }, async (req) => integ.listLog({ status: req.query.status, tipo: req.query.tipo }));
   app.post('/integration/log/:code/retry', { preHandler: can('admin.instalar', 'admin.parametros') }, async (req) => integ.reprocessar(req, req.params.code));
+  app.get('/integration/serials/check', { preHandler: can('admin.parametros', 'ativos.ver') }, async () => integ.conferenciaSeries());
+  app.post('/integration/serials/check/:mov', { preHandler: can('admin.instalar', 'admin.parametros') }, async (req) => integ.gerarDocumentoSerie(req, req.params.mov));
   app.get('/integration/serials', { preHandler: can('ativos.editar') }, async (req) => integ.seriesDisponiveis({ item: req.query.item, q: req.query.q }));
   app.post('/integration/serials/import', { preHandler: can('ativos.editar') }, async (req) => integ.importarSeries(req, req.body?.linhas));
 }

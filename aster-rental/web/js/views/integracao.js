@@ -3,7 +3,7 @@ import { $, $$, esc, fmtDT, DOM, toast, acao, msg, confirmar } from '../util.js'
 import { get, post, put, qs } from '../api.js';
 import { filtro } from '../state.js';
 
-const ABAS = [['pront', 'Prontidão'], ['depara', 'De-para com o B1'], ['monitor', 'Monitor de integração'], ['series', 'Equipamentos do B1']];
+const ABAS = [['pront', 'Prontidão'], ['depara', 'De-para com o B1'], ['monitor', 'Monitor de integração'], ['series', 'Equipamentos do B1'], ['conf', 'Conferência de séries']];
 const STATUS_INT = { OK: 'Integrado', ERR: 'Com erro', IGN: 'Ignorado' };
 const TIPO_INT = { remessa: 'Remessa / retorno do bem', chamado: 'Chamada de serviço', atividade: 'Atividade do técnico' };
 const OBJ_NOME = { DeliveryNotes: 'Entrega', Returns: 'Devolução', StockTransfers: 'Transferência de estoque', ServiceCalls: 'Chamada de serviço', Activities: 'Atividade' };
@@ -24,6 +24,7 @@ export async function render(root, params, c) {
   if (f.aba === 'pront') return prontidao(box, c);
   if (f.aba === 'depara') return depara(box);
   if (f.aba === 'monitor') return monitor(box, f);
+  if (f.aba === 'conf') return conferencia(box, c);
   return series(box);
 }
 
@@ -221,6 +222,47 @@ async function series(box) {
       else series(box);
     } catch (e) {
       msg('#srMsg', 'err', e.message);
+    }
+  };
+}
+
+/* ---------------- conferência das séries: Áster × B1 ---------------- */
+
+const SIT = { OK: ['Confere', 'b-CON'], DOC: ['Falta documento no B1', 'p-URG'], DIV: ['Divergente', 'p-ALT'], CAD: ['Cadastro incompleto', 'b-BAI'] };
+
+async function conferencia(box, c) {
+  const f = filtro('integracao-conf', { sit: '' });
+  const r = await get('/integration/serials/check');
+  if (r.desligado) {
+    box.innerHTML = '<p class="empty">Remessa desligada nos parâmetros de integração: o bem não movimenta estoque no B1.</p>';
+    return;
+  }
+  const lista = r.linhas.filter((l) => !f.sit || l.situacao === f.sit);
+  box.innerHTML = `<p class="sub">Para cada equipamento com item e nº de série: onde o Áster diz que ele está e o último documento nativo no B1
+    (${r.modo === 'TRANSF' ? 'transferência entre depósitos' : 'entrega e devolução com nº de série'}). Locado precisa da remessa válida; no pátio, do retorno.</p>
+    <div class="kpis">${Object.entries(SIT).map(([k, [t]]) => `<div class="kpi click" data-sit="${k}"><div class="l">${t}</div><div class="v">${r.resumo[k] || 0}</div></div>`).join('')}</div>
+    <div class="toolbar"><div><label>Situação</label><select id="cSit"><option value="">Todas</option>${Object.entries(SIT).map(([k, [t]]) => `<option value="${k}" ${f.sit === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+    <div class="tbl"><table><thead><tr><th>Equipamento</th><th>Item / nº de série</th><th>No Áster</th><th>Última movimentação</th><th>Situação</th><th></th></tr></thead><tbody>
+    ${lista.map((l) => `<tr><td><b>${esc(l.ativo)}</b> ${esc(l.nome)}</td><td>${esc(l.item)}${l.serie ? ` · <span class="mono">${esc(l.serie)}</span>` : ''}</td>
+      <td>${esc(DOM.statusAtivo?.[l.status] || l.status)}${l.contrato ? ` · contrato ${l.contrato}` : ''}</td>
+      <td>${l.mov ? `${esc(DOM.tipoMov?.[l.mov.tipo] || l.mov.tipo)} nº ${l.mov.DocNum} · ${esc(l.mov.data.split('-').reverse().join('/'))}` : '<span class="sub">nenhuma</span>'}</td>
+      <td style="white-space:normal;min-width:240px"><span class="badge ${SIT[l.situacao][1]}">${SIT[l.situacao][0]}</span><div class="sub">${esc(l.msg)}</div></td>
+      <td class="right">${l.gerar && (c.can('admin.instalar') || c.can('admin.parametros')) ? `<button type="button" class="mini primary" data-gerar="${l.gerar}">Gerar no B1</button>` : ''}</td></tr>`).join('')
+      || '<tr><td colspan="6" class="empty">Nada nesta situação.</td></tr>'}</tbody></table></div>`;
+  box.onchange = (e) => {
+    if (e.target.id === 'cSit') { f.sit = e.target.value; conferencia(box, c); }
+  };
+  box.onclick = async (e) => {
+    const k = e.target.closest('[data-sit]');
+    if (k) { f.sit = f.sit === k.dataset.sit ? '' : k.dataset.sit; return conferencia(box, c); }
+    const g = e.target.closest('[data-gerar]');
+    if (!g) return;
+    try {
+      const out = await post(`/integration/serials/check/${g.dataset.gerar}`, {});
+      toast(out.ignorado || (out.erro ? `Ainda com erro: ${out.erro}` : `Documento ${out.docNum} gerado no B1.`), out.erro ? 'err' : 'ok');
+      conferencia(box, c);
+    } catch (err) {
+      toast(err.message, 'err');
     }
   };
 }
