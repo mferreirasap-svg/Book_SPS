@@ -62,6 +62,7 @@ export function createRetailService({ repos, audit, config }) {
     }
     if (tipo === 'adicionais' && rec.U_Tipo && !['PROT', 'ACES', 'COND', 'TAXA'].includes(rec.U_Tipo)) throw badRequest('Tipo de adicional inválido.');
     if (tipo === 'adicionais' && rec.U_Cobranca && !['DIA', 'LOC'].includes(rec.U_Cobranca)) throw badRequest('Cobrança inválida (por diária ou por locação).');
+    if (tipo === 'lojas' && /^F\d+$/.test(String(Code))) throw badRequest('Código de loja reservado: F seguido de número identifica filial nos parâmetros.');
     if (tipo === 'acordos') {
       if (!(await repos.partners.get(rec.U_CardCode))) throw badRequest('A empresa do acordo precisa ser um cliente cadastrado no SAP B1.');
       if (rec.U_Faturamento && !['MEN', 'BAL'].includes(rec.U_Faturamento)) throw badRequest('Faturamento inválido (mensal ou no balcão).');

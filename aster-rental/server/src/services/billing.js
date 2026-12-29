@@ -5,6 +5,7 @@
 // ajusta (com motivo, @SPS_LFAJ) e libera; só a parcela liberada vira documento. A mão de obra vai em documento de serviço separado.
 import { calcularParcela } from '../domain/billing/engine.js';
 import { SET, DOM } from '../b1/schema.js';
+import { daFilial } from '../config/catalogo.js';
 import { badRequest, conflict, forbidden, notFound, hoje, agora, compDe, compFmt, compRange, round2, pad, difDias, uid } from '../lib/util.js';
 
 const DOC_SET = { RAS: 'Drafts', PRE: 'Orders', FAT: 'Invoices' };
@@ -56,7 +57,7 @@ export function createBillingService({ repos, audit, jobs, integ, readjust }) {
   function precisaConferir(c, cfg, regras) {
     if (c.U_Conferir === 'S') return true;
     if (c.U_Conferir === 'N') return false;
-    const modo = cfg.FAT_CONFERENCIA || 'FRANQUIA';
+    const modo = daFilial(cfg, c.U_Filial).FAT_CONFERENCIA || 'FRANQUIA';
     if (modo === 'TODOS') return true;
     if (modo === 'NENHUM') return false;
     const variavel = (x) => Number(x.U_Franquia) > 0 || regras[x.U_Regra]?.U_Tipo === 'CONS';
@@ -137,7 +138,7 @@ export function createBillingService({ repos, audit, jobs, integ, readjust }) {
     const parcela = await repos.installments.get(`${c.DocEntry}-${comp}`);
     const ajustes = parcela ? await repos.adjustments.byParcel(parcela.Code) : [];
     return { contrato: { DocEntry: c.DocEntry, DocNum: c.DocNum, U_CardName: c.U_CardName, U_ModoFat: c.U_ModoFat }, comp, ...calc(c, comp, ctx), parcela,
-      conferir: precisaConferir(c, ctx.cfg, ctx.regras), ajustes, alcada: Number(ctx.cfg.FAT_ALCADA_ABONO) || 0 };
+      conferir: precisaConferir(c, ctx.cfg, ctx.regras), ajustes, alcada: Number(daFilial(ctx.cfg, c.U_Filial).FAT_ALCADA_ABONO) || 0 };
   }
 
   /** Conferência: grava a decisão de cada linha (cobrar, abonar, ajustar) e libera a parcela para gerar o documento. */
@@ -168,7 +169,7 @@ export function createBillingService({ repos, audit, jobs, integ, readjust }) {
       if (a.tipo !== 'ADI') reducao = round2(reducao + Math.max(0, l.total - final));
       ajustes.push({ idx, l, tipo: a.tipo, final, motivo: a.motivo, obs: String(a.obs || '').slice(0, 254) });
     }
-    const alcada = Number(ctx.cfg.FAT_ALCADA_ABONO) || 0;
+    const alcada = Number(daFilial(ctx.cfg, c.U_Filial).FAT_ALCADA_ABONO) || 0;
     if (reducao > alcada && !req.user.perms.includes('faturamento.abonar')) {
       throw forbidden(`Abono/redução de ${brl(reducao)} acima da sua alçada (${brl(alcada)}). Peça a liberação a um gestor.`);
     }
@@ -375,7 +376,8 @@ export function createBillingService({ repos, audit, jobs, integ, readjust }) {
     if (p.U_Status !== 'ABE') throw badRequest('Esta pendência já foi cobrada ou cancelada.');
     if (!String(obs || '').trim()) throw badRequest('Informe o motivo do cancelamento.');
     const reducao = round2(Number(p.U_Valor) || 0);
-    const c0 = await repos.settings.all();
+    const ctrP = p.U_CtrEntry ? await repos.contracts.get(p.U_CtrEntry) : null;
+    const c0 = daFilial(await repos.settings.all(), ctrP?.U_Filial);
     if (reducao > (Number(c0.FAT_ALCADA_ABONO) || 0) && !req.user.perms.includes('faturamento.abonar')) throw forbidden('Valor acima da sua alçada: peça a um gestor.');
     await repos.pendings.patch(code, { U_Status: 'CAN', U_Obs: String(obs).slice(0, 254) });
     audit.record(req, { action: 'cancelar_pendencia', entity: 'contrato', id: p.U_CtrEntry, after: { code, valor: p.U_Valor, obs } });

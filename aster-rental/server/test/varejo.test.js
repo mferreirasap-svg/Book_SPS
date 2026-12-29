@@ -212,3 +212,18 @@ test('pedágio: extrato da tag acha a locação, entra na devolução, repassa c
   const lista = (await admin.get('/api/var/pedagios')).body.filter((p) => p.U_Placa === placa);
   assert.deepEqual(lista.map((p) => p.U_Status).sort(), ['COB', 'EMP', 'FAT']);
 });
+
+test('parâmetro por filial: a filial do contrato vale sobre o geral; vazio volta ao geral', async () => {
+  const cat = (await admin.get('/api/config')).body;
+  assert.ok(cat.filiais.length >= 2, 'filiais do SAP B1 no catálogo');
+  assert.ok(cat.parametros.find((p) => p.k === 'FAT_ALCADA_ABONO').porFilial);
+  const r = await admin.put('/api/config/parameters', { 'FAT_ALCADA_ABONO@F2': '900', 'VAR_PED_TAXA@F2': '5', 'FAT_ALCADA_ABONO@XX': '1' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const { daFilial } = await import('../src/config/catalogo.js');
+  const c0 = (await admin.get('/api/config')).body.porLoja;
+  assert.equal(c0['FAT_ALCADA_ABONO@F2'], '900');
+  assert.equal(c0['VAR_PED_TAXA@F2'], undefined, 'parâmetro sem porFilial não aceita valor de filial');
+  assert.equal(daFilial({ FAT_ALCADA_ABONO: '200', 'FAT_ALCADA_ABONO@F2': '900' }, 2).FAT_ALCADA_ABONO, '900');
+  assert.equal(daFilial({ FAT_ALCADA_ABONO: '200', 'FAT_ALCADA_ABONO@F2': '' }, 2).FAT_ALCADA_ABONO, '200');
+  assert.equal(daFilial({ FAT_ALCADA_ABONO: '200', 'FAT_ALCADA_ABONO@F2': '900' }, 1).FAT_ALCADA_ABONO, '200');
+});

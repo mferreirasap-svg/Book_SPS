@@ -276,4 +276,8 @@ export async function montarV9({ S, h, tenta }) {
   ].filter(Boolean);
   if (linhas.length) await tenta(() => S.varejo.importarPedagios(op, { texto: ['placa;data e hora;praça;valor', ...linhas].join('\n') }));
 
+
+  // parâmetros próprios da filial 2: prazo do urgente maior (fica mais longe) e alçada de abono menor
+  if (S.config) await tenta(() => S.config.salvarParametros({ user: { login: 'admin', perms: [] } }, { 'SLA_URG@F2': '6/24', 'FAT_ALCADA_ABONO@F2': '300' }));
+
 }

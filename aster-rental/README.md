@@ -241,6 +241,9 @@ Módulo **VAR** (depende de veículos), ligado pelo segmento "Varejo de veículo
 - **Reservas:** cotação com disponibilidade por categoria (frota + chegadas − reservas, com overbooking), cancelamento e não comparecimento.
 - **Lojas e tarifas:** lojas (filial e depósito do B1), categorias (ACRISS, idade, garantia, item da diária), tabelas de preço por canal, loja e acordo
   corporativo, proteções e adicionais, taxas entre lojas.
+- **Parâmetros por filial (locação para empresas):** em Configurações › Parâmetros, "Valores para" lista as filiais do SAP B1 (BusinessPlaces).
+  Valem por filial (`NOME@F<BPLId>`): nome nos impressos, conferência e alçada de abono do faturamento, conferência e foto da leitura de campo,
+  foto obrigatória na vistoria e os prazos de SLA. A regra usa a filial do contrato, da OS ou do chamado (`daFilial` em `server/src/config/catalogo.js`).
 - **Parâmetros por loja:** em Configurações › Parâmetros › Varejo, os parâmetros marcados podem ter valor próprio por loja (`NOME@LOJA`); vazio usa o geral.
 - **Multas:** a multa de um carro do varejo encontra a locação pela data e hora e traz o condutor principal com a CNH (para a indicação).
   "Repassar" emite na hora a nota da multa mais a taxa administrativa (`VAR_MULTA_TAXA`, item `VAR_ITEM_MULTA`) para o cliente no SAP B1.

@@ -2,6 +2,7 @@
 // e histórico do equipamento. Equipamento parado no cliente vira "dias fora", que o faturamento já desconta.
 import { SET, LN, CH1, OS1, DOM, CFG_DEFAULTS } from '../b1/schema.js';
 import { key } from '../b1/odata.js';
+import { daFilial } from '../config/catalogo.js';
 import { badRequest, conflict, forbidden, notFound, d10, hoje, agora, addHoras, difHoras, addDias, difDias, maxD, compDe, uid, round2 } from '../lib/util.js';
 
 const ABERTOS = ['ABE', 'AND', 'AGC'];
@@ -128,7 +129,7 @@ export function createAfterSalesService({ repos, audit, integ, posicoes, config 
     const at = v.at;
     const c = avulso ? null : v.c; // não cliente: o equipamento pode ser citado, mas o contrato de outro cliente não é vinculado
     const fotos = validarFotos(input.fotos, 3);
-    const c0 = await cfg();
+    const c0 = daFilial(await cfg(), c?.U_Filial || at?.U_Filial);
     const sla = slaHoras(c0, prior);
     const ab = agora();
     const rec = {
@@ -181,7 +182,7 @@ export function createAfterSalesService({ repos, audit, integ, posicoes, config 
     if (input.descricao != null) patch.U_Descricao = str(input.descricao, 4000);
     if (input.tipo && DOM.tipoCha[input.tipo]) patch.U_Tipo = input.tipo;
     if (input.prior && DOM.prioridade[input.prior] && input.prior !== t.U_Prior) {
-      const sla = slaHoras(await cfg(), input.prior);
+      const sla = slaHoras(daFilial(await cfg(), t.U_Filial), input.prior);
       Object.assign(patch, { U_Prior: input.prior, U_PrazoResp: addHoras(t.U_Abertura, sla.resp), U_PrazoSol: addHoras(t.U_Abertura, sla.sol) });
     }
     if (patch.U_Assunto === '') throw badRequest('Informe o assunto do chamado.');
@@ -546,7 +547,7 @@ export function createAfterSalesService({ repos, audit, integ, posicoes, config 
     }
     const falta = itensChk.filter((i) => !['OK', 'NOK', 'NA'].includes(chk[i]?.r));
     if (falta.length) throw badRequest(`Checklist incompleto: ${falta.join(', ')}.`);
-    if (config) await config.exigirFotosChecklist(ckOS, JSON.parse(os.U_Fotos || '[]'));
+    if (config) await config.exigirFotosChecklist(ckOS, JSON.parse(os.U_Fotos || '[]'), os.U_Filial);
     if (!str(os.U_Laudo, 10)) throw badRequest('Descreva o laudo / serviço executado.');
     if (!str(os.U_Respons, 100)) throw badRequest('Informe o responsável do cliente que acompanhou o serviço.');
     const valor = totalCobravel(os[OS1]);
@@ -731,7 +732,7 @@ export function createAfterSalesService({ repos, audit, integ, posicoes, config 
     const p = await repos.surveys.get(code);
     if (!p) throw notFound('Pesquisa');
     const [c0, os, tec] = await Promise.all([cfg(), p.U_OsEntry ? repos.orders.get(p.U_OsEntry) : null, p.U_Tecnico ? repos.technicians.get(p.U_Tecnico) : null]);
-    return { empresa: c0.EMPRESA || '', cliente: p.U_CardName, os: os ? { numero: os.DocNum, tipo: DOM.tipoOS[os.U_Tipo], data: d10(os.U_CheckOut), equipamento: os.U_Ativo } : null,
+    return { empresa: daFilial(c0, os?.U_Filial).EMPRESA || '', cliente: p.U_CardName, os: os ? { numero: os.DocNum, tipo: DOM.tipoOS[os.U_Tipo], data: d10(os.U_CheckOut), equipamento: os.U_Ativo } : null,
       chamado: p.U_ChaEntry || null, tecnico: tec?.Name?.split(' ')[0] || '', respondida: Number(p.U_Nota) >= 0 };
   }
 

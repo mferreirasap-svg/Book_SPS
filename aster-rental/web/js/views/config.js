@@ -114,10 +114,14 @@ function parametros(box, cat, f, recarregar) {
   const params = cat.parametros.filter((p) => p.tela === 'param' && cat.modulos.includes(p.mod));
   const mods = cat.catalogoModulos.filter((m) => params.some((p) => p.mod === m.id));
   if (!mods.some((m) => m.id === f.mod)) f.mod = mods[0]?.id;
-  // Parâmetros com valor por loja: escolhe "geral" ou uma loja; na loja, vazio = usa o geral.
-  const temLoja = params.some((p) => p.mod === f.mod && p.porLoja) && cat.lojas?.length;
-  const loja = temLoja && cat.lojas.some((l) => l.Code === f.lojaParam) ? f.lojaParam : '';
-  const doMod = params.filter((p) => p.mod === f.mod && (!loja || p.porLoja))
+  // Parâmetros com valor por filial (NOME@F<BPLId>) ou por loja do varejo (NOME@LOJA): escolhe "geral" ou o escopo; no escopo, vazio = usa o geral.
+  const temFilial = params.some((p) => p.mod === f.mod && p.porFilial) && (cat.filiais?.length || 0) > 1;
+  const temLojaMod = params.some((p) => p.mod === f.mod && p.porLoja) && cat.lojas?.length;
+  const temLoja = temFilial || temLojaMod;
+  const ehFilial = /^F\d+$/.test(f.lojaParam || '');
+  const loja = (ehFilial && temFilial && cat.filiais.some((x) => `F${x.id}` === f.lojaParam)) || (!ehFilial && temLojaMod && cat.lojas.some((l) => l.Code === f.lojaParam)) ? f.lojaParam : '';
+  const qual = ehFilial ? 'filial' : 'loja';
+  const doMod = params.filter((p) => p.mod === f.mod && (!loja || (ehFilial ? p.porFilial : p.porLoja)))
     .map((p) => (loja ? { ...p, k: `${p.k}@${loja}`, base: p, valor: cat.porLoja?.[`${p.k}@${loja}`] ?? '', padrao: p.valor === '' || p.valor == null ? p.padrao : p.valor } : p));
   const grupos = [...new Set(doMod.map((p) => p.grupo))];
   const campoLoja = (p) => {
@@ -125,17 +129,19 @@ function parametros(box, cat, f, recarregar) {
     if (p.tipo === 'opcoes') {
       return `<select data-p="${p.k}"><option value="">Usar o geral (${esc(geral)})</option>${Object.entries(p.opcoes).map(([k, t]) => `<option value="${esc(k)}" ${String(p.valor) === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
     }
-    return `<input data-p="${p.k}" type="number" step="0.01" value="${esc(p.valor)}" placeholder="geral: ${esc(geral)}" class="w110">`;
+    if (p.tipo === 'numero' || p.tipo === 'moeda') return `<input data-p="${p.k}" type="number" step="0.01" value="${esc(p.valor)}" placeholder="geral: ${esc(geral)}" class="w110">`;
+    return `<input data-p="${p.k}" value="${esc(p.valor)}" placeholder="geral: ${esc(geral)}"${p.tipo === 'sla' ? ' style="width:150px" title="resposta/solução em horas, ex.: 4/48"' : ''}>`;
   };
   box.innerHTML = `<div class="cfg-split">
     <nav class="cfg-nav">${mods.map((m) => `<button type="button" data-m="${m.id}" class="${f.mod === m.id ? 'on' : ''}">${esc(m.nome)}<span>${params.filter((p) => p.mod === m.id).length}</span></button>`).join('')}
       <p class="sub">Só aparecem os módulos ligados. O de-para com o SAP B1 fica em Integração SAP B1.</p></nav>
-    <div>${temLoja ? `<div class="param-loja"><label for="pLoja">Valores para</label><select id="pLoja"><option value="">Todas as lojas (geral)</option>
-      ${cat.lojas.map((l) => `<option value="${esc(l.Code)}" ${loja === l.Code ? 'selected' : ''}>${esc(l.Name)}</option>`).join('')}</select>
-      <span class="sub">${loja ? 'Só os parâmetros que a loja pode ter diferentes. Em branco, vale o geral.' : 'Escolha uma loja para dar a ela valores próprios.'}</span></div>` : ''}
+    <div>${temLoja ? `<div class="param-loja"><label for="pLoja">Valores para</label><select id="pLoja"><option value="">Geral (todas)</option>
+      ${temFilial ? `<optgroup label="Filiais (SAP B1)">${cat.filiais.map((x) => `<option value="F${x.id}" ${loja === `F${x.id}` ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</optgroup>` : ''}
+      ${temLojaMod ? `<optgroup label="Lojas do varejo">${cat.lojas.map((l) => `<option value="${esc(l.Code)}" ${loja === l.Code ? 'selected' : ''}>${esc(l.Name)}</option>`).join('')}</optgroup>` : ''}</select>
+      <span class="sub">${loja ? `Só os parâmetros que a ${qual} pode ter diferentes. Em branco, vale o geral.` : `Escolha ${[temFilial && 'uma filial', temLojaMod && 'uma loja'].filter(Boolean).join(' ou ')} para dar valores próprios.`}</span></div>` : ''}
     ${grupos.map((g) => `<h3>${esc(g)}</h3><div class="params">${doMod.filter((p) => p.grupo === g).map((p) => {
       if (loja) {
-        return `<div class="param"><div><label>${esc(p.rotulo)}</label><div class="sub">Geral: ${esc(mostra({ ...p.base, valor: p.padrao }))}${p.valor !== '' ? ' · <b class="alt">próprio da loja</b>' : ''}</div></div>
+        return `<div class="param"><div><label>${esc(p.rotulo)}</label><div class="sub">Geral: ${esc(mostra({ ...p.base, valor: p.padrao }))}${p.valor !== '' ? ` · <b class="alt">próprio da ${qual}</b>` : ''}</div></div>
           <div class="ctl">${campoLoja(p)}</div></div>`;
       }
       const alterado = p.valor !== '' && p.valor != null && String(p.valor) !== String(p.padrao);

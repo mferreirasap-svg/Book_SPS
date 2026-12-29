@@ -81,22 +81,35 @@ export function modulosDaRota(path) {
 // tela: 'param' (Configurações › Parâmetros), 'lista' (Configurações › Listas) ou 'b1' (Integração SAP B1 › De-para).
 // tipo: texto, numero, moeda, sn, opcoes, sla (resposta/solução em horas), lista (valores separados por ;), coord.
 const P = (k, mod, grupo, rotulo, tipo, extra = {}) => ({ k, mod, grupo, rotulo, tipo, tela: 'param', ...extra });
+/**
+ * Valores da filial (BPLId do SAP B1): NOME@F<filial> sobrepõe o geral para os parâmetros com porFilial.
+ * Use com o registro da operação (contrato, OS, chamado): daFilial(c0, contrato.U_Filial).FAT_CONFERENCIA.
+ */
+export function daFilial(c0, filial) {
+  const f = Number(filial);
+  if (!f) return c0;
+  const suf = `@F${f}`;
+  const out = { ...c0 };
+  for (const [k, v] of Object.entries(c0)) if (k.endsWith(suf) && v !== '' && v != null) out[k.slice(0, -suf.length)] = v;
+  return out;
+}
+
 export const PARAMETROS = [
-  P('EMPRESA', 'LOC', 'Empresa', 'Nome da locadora nos impressos', 'texto', { max: 100, ajuda: 'Aparece no contrato, no termo de entrega e no relatório da OS.' }),
+  P('EMPRESA', 'LOC', 'Empresa', 'Nome da locadora nos impressos', 'texto', { max: 100, ajuda: 'Aparece no contrato, no termo de entrega e no relatório da OS.', porFilial: true }),
   P('DIAS_ALERTA_FAT', 'LOC', 'Faturamento', 'Avisar parcela a vencer com quantos dias', 'numero', { min: 0, max: 31 }),
   P('FAT_CONFERENCIA', 'LOC', 'Faturamento', 'Quais contratos passam por conferência antes de faturar', 'opcoes',
     { opcoes: { FRANQUIA: 'Com franquia/excedente, consumo ou mão de obra', TODOS: 'Todos os contratos', NENHUM: 'Nenhum (libera direto)' },
-      ajuda: 'O contrato pode forçar "sempre conferir" ou "liberar direto".' }),
-  P('FAT_ALCADA_ABONO', 'LOC', 'Faturamento', 'Abono ou redução sem aprovação de gestor até', 'moeda', { min: 0 }),
-  P('LEIT_CONFERENCIA', 'LEI', 'Leitura de campo', 'Leitura lançada no celular', 'opcoes', { opcoes: { S: 'Escritório confere antes de valer', N: 'Vale direto' } }),
+      ajuda: 'O contrato pode forçar "sempre conferir" ou "liberar direto".', porFilial: true }),
+  P('FAT_ALCADA_ABONO', 'LOC', 'Faturamento', 'Abono ou redução sem aprovação de gestor até', 'moeda', { min: 0, porFilial: true }),
+  P('LEIT_CONFERENCIA', 'LEI', 'Leitura de campo', 'Leitura lançada no celular', 'opcoes', { opcoes: { S: 'Escritório confere antes de valer', N: 'Vale direto' }, porFilial: true }),
   P('VIST_FOTO_OBRIG', 'LOC', 'Vistoria', 'Itens do checklist marcados "pede foto"', 'opcoes', { opcoes: { N: 'Só lembrar o vistoriador', S: 'Foto obrigatória para concluir' },
-    ajuda: 'Vale para entrega, devolução, troca, ordem de serviço e retirada/devolução do varejo. A foto é identificada pela legenda com o nome do item.' }),
-  P('LEIT_FOTO_OBRIG', 'LEI', 'Leitura de campo', 'Foto do mostrador', 'opcoes', { opcoes: { S: 'Obrigatória', N: 'Opcional' } }),
+    ajuda: 'Vale para entrega, devolução, troca, ordem de serviço e retirada/devolução do varejo. A foto é identificada pela legenda com o nome do item.', porFilial: true }),
+  P('LEIT_FOTO_OBRIG', 'LEI', 'Leitura de campo', 'Foto do mostrador', 'opcoes', { opcoes: { S: 'Obrigatória', N: 'Opcional' }, porFilial: true }),
   P('VEI_ALERTA_DIAS', 'DOC', 'Documentação', 'Avisar obrigações de veículos com quantos dias', 'numero', { min: 1, max: 120 }),
-  P('SLA_URG', 'PV', 'Prazos de atendimento (SLA)', 'Urgente', 'sla'),
-  P('SLA_ALT', 'PV', 'Prazos de atendimento (SLA)', 'Alta', 'sla'),
-  P('SLA_MED', 'PV', 'Prazos de atendimento (SLA)', 'Média', 'sla'),
-  P('SLA_BAI', 'PV', 'Prazos de atendimento (SLA)', 'Baixa', 'sla'),
+  P('SLA_URG', 'PV', 'Prazos de atendimento (SLA)', 'Urgente', 'sla', { porFilial: true }),
+  P('SLA_ALT', 'PV', 'Prazos de atendimento (SLA)', 'Alta', 'sla', { porFilial: true }),
+  P('SLA_MED', 'PV', 'Prazos de atendimento (SLA)', 'Média', 'sla', { porFilial: true }),
+  P('SLA_BAI', 'PV', 'Prazos de atendimento (SLA)', 'Baixa', 'sla', { porFilial: true }),
   P('PREV_AUTO', 'PV', 'Preventivas', 'Preventiva vencida', 'opcoes', { opcoes: { N: 'Avisar no painel e na tela Preventivas', S: 'Abrir a OS automaticamente' } }),
   P('PESQ_AUTO', 'PV', 'Satisfação', 'Pesquisa de satisfação', 'opcoes', { opcoes: { S: 'Enviar ao concluir a OS ou resolver o chamado', N: 'Não enviar' } }),
   P('CHAMADO_PUBLICO', 'PV', 'Chamados', 'Chamado de quem não é cliente pelo site', 'opcoes', { opcoes: { S: 'Permitir (formulário #chamado)', N: 'Desligado' } }),

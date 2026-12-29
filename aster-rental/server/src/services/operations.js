@@ -3,6 +3,7 @@ import { SET, LN, CFG_DEFAULTS } from '../b1/schema.js';
 import { key } from '../b1/odata.js';
 import { badRequest, notFound, d10, hoje, addDias, compDe, uid, agora } from '../lib/util.js';
 import { validarFoto } from '../lib/fotos.js';
+import { daFilial } from '../config/catalogo.js';
 
 export function createOperationsService({ repos, audit, billing }) {
   /** Item locado de um ativo, a partir do contrato atual dele. */
@@ -30,7 +31,7 @@ export function createOperationsService({ repos, audit, billing }) {
     data = d10(data) || hoje();
     comp = comp || compDe(data);
     if (!/^\d{6}$/.test(comp)) throw badRequest('Competência inválida.');
-    const cfg = await repos.settings.all();
+    const cfg = daFilial(await repos.settings.all(), c.U_Filial || at.U_Filial);
     const podeConferir = req.user.perms.includes('leituras.conferir');
     const fotoOk = foto ? validarFoto(foto).src : '';
     // Só a leitura lançada no campo (origem CAM) exige foto e conferência; escritório, planilha, entrega e OS já são conferidas.

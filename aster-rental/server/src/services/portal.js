@@ -3,6 +3,7 @@
 // Acesso: e-mail + código gerado pela locadora (só o resumo SHA-256 fica gravado). Sessão com prazo, uma por contato.
 import { SET, LN, CH1, OS1, DOM, CFG_DEFAULTS } from '../b1/schema.js';
 import { key, query, eq } from '../b1/odata.js';
+import { daFilial } from '../config/catalogo.js';
 import { sha256, aleatorio } from '../lib/sha256.js';
 import { HttpError, badRequest, notFound, forbidden, agora, addHoras, d10, hoje, round2 } from '../lib/util.js';
 
@@ -253,7 +254,7 @@ export function createPortalService({ repos, audit, aftersales }) {
   async function infoQR(tk) {
     const { at, c } = await porQR(tk);
     const c0 = await cfg();
-    return { empresa: c0.EMPRESA || '', equipamento: at.Name, codigo: at.Code, placa: at.U_Placa || '', locado: Boolean(c), cliente: c?.U_CardName || '', obra: c?.U_Obra || '' };
+    return { empresa: daFilial(c0, c?.U_Filial || at.U_Filial).EMPRESA || '', equipamento: at.Name, codigo: at.Code, placa: at.U_Placa || '', locado: Boolean(c), cliente: c?.U_CardName || '', obra: c?.U_Obra || '' };
   }
 
   async function chamadoQR(req, tk, input) {

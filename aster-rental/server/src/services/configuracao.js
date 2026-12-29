@@ -1,6 +1,6 @@
 // Configuração do produto por cliente: segmento, módulos ligados, parâmetros (validados pelo catálogo) e checklists.
 import { CFG_DEFAULTS } from '../b1/schema.js';
-import { MODULOS, SEGMENTOS, PARAMETROS, PARAM_LEGADOS, modulosAtivos, validarModulos, modulosDaRota, normalizarParametro } from '../config/catalogo.js';
+import { MODULOS, SEGMENTOS, PARAMETROS, PARAM_LEGADOS, modulosAtivos, validarModulos, modulosDaRota, normalizarParametro, daFilial } from '../config/catalogo.js';
 import { badRequest, forbidden, notFound, uid } from '../lib/util.js';
 
 const USOS = { MOV: 'Entrega, devolução e substituição', OS: 'Ordem de serviço' };
@@ -30,13 +30,23 @@ export function createConfigService({ repos, audit }) {
     }
   }
 
+  /** Filiais do SAP B1 (BusinessPlaces); base sem filiais devolve lista vazia. */
+  async function filiais() {
+    try {
+      return (await repos.sl.getAll('BusinessPlaces?$select=BPLID,BPLName')).map((b) => ({ id: Number(b.BPLID), nome: b.BPLName }));
+    } catch {
+      return [];
+    }
+  }
+
   async function catalogo() {
     const c0 = await cfg();
     const set = modulosAtivos(c0);
     return {
       segmento: c0.SEGMENTO || 'MISTA', modulos: [...set], catalogoModulos: MODULOS, segmentos: SEGMENTOS,
       parametros: PARAMETROS.filter((p) => p.tela !== 'b1').map((p) => ({ ...p, valor: c0[p.k] ?? '', padrao: CFG_DEFAULTS[p.k] ?? '' })),
-      // valores por loja (NOME@LOJA) dos parâmetros que aceitam
+      filiais: await filiais(),
+      // valores por loja (NOME@LOJA) e por filial (NOME@F<BPLId>) dos parâmetros que aceitam
       porLoja: Object.fromEntries(Object.entries(c0).filter(([k, v]) => k.includes('@') && v !== '')),
       // módulo de cada campo do de-para com o SAP (a tela de integração esconde os de módulos desligados)
       moduloB1: Object.fromEntries(PARAMETROS.filter((p) => p.tela === 'b1').map((p) => [p.k, p.mod])),
@@ -70,7 +80,8 @@ export function createConfigService({ repos, audit }) {
       }
       const [base, loja] = k.split('@');
       const d = defs[base];
-      if (!d || (loja && (!d.porLoja || !/^[A-Z0-9-]{1,20}$/.test(loja)))) continue;
+      const filial = /^F\d{1,4}$/.test(loja || '');
+      if (!d || (loja && (filial ? !d.porFilial : !d.porLoja || !/^[A-Z0-9-]{1,20}$/.test(loja)))) continue;
       if (loja && (v === '' || v == null)) {
         novos[k] = ''; // vazio = volta a usar o valor geral
         continue;
@@ -143,8 +154,8 @@ export function createConfigService({ repos, audit }) {
   }
 
   /** Com VIST_FOTO_OBRIG = S, cada item "pede foto" precisa de uma foto cuja legenda seja o nome do item. */
-  async function exigirFotosChecklist(itens, fotos) {
-    const c0 = await cfg();
+  async function exigirFotosChecklist(itens, fotos, filial) {
+    const c0 = daFilial(await cfg(), filial);
     if (c0.VIST_FOTO_OBRIG !== 'S') return;
     const norm = (s) => String(s || '').trim().toLowerCase();
     const legendas = new Set((Array.isArray(fotos) ? fotos : []).map((f) => norm(f?.legenda)));

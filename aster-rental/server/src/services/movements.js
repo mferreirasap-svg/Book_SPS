@@ -38,7 +38,7 @@ export function createMovementService({ repos, audit, contracts, config }) {
       const falta = itens.filter((i) => !['OK', 'NOK', 'NA'].includes(resp[i]?.r));
       if (falta.length) throw badRequest(`Checklist incompleto: ${falta.join(', ')}.`);
       if (!String(input.responsavel || '').trim()) throw badRequest('Informe o responsável do cliente.');
-      await config.exigirFotosChecklist(ck.itens, input.fotos);
+      await config.exigirFotosChecklist(ck.itens, input.fotos, c.U_Filial);
     }
     if (input.assinatura && !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(input.assinatura)) throw badRequest('Assinatura em formato inválido.');
     if (input.assinatura && input.assinatura.length > 300000) throw badRequest('Assinatura muito grande.');
