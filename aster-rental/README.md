@@ -241,6 +241,10 @@ Módulo **VAR** (depende de veículos), ligado pelo segmento "Varejo de veículo
 - **Reservas:** cotação com disponibilidade por categoria (frota + chegadas − reservas, com overbooking), cancelamento e não comparecimento.
 - **Lojas e tarifas:** lojas (filial e depósito do B1), categorias (ACRISS, idade, garantia, item da diária), tabelas de preço por canal, loja e acordo
   corporativo, proteções e adicionais, taxas entre lojas.
+- **Boleto e 2ª via no portal:** o cliente abre o boleto do título em aberto ou a 2ª via do vencido (multa e juros por dia
+  até hoje, parametrizáveis em Portal › Boleto e 2ª via). Adaptador por provedor em `server/src/services/cobranca.js`; o `SIMULADO`
+  gera linha digitável e código de barras no padrão FEBRABAN (dígitos verificadores e fator de vencimento corretos) para
+  homologar a tela sem banco. No cliente, o adaptador lê o boleto registrado pelo add-on bancário.
 - **Avisos por e-mail e WhatsApp (módulo Avisos):** pesquisa de satisfação, fatura emitida, chamado aberto, reserva confirmada e recibo do varejo.
   Para cada evento: não avisar, e-mail, WhatsApp ou os dois; o texto é editável com campos (`{nome}`, `{valor}`...). O envio passa por um
   adaptador por provedor (`server/src/services/mensagens.js`); nesta versão só o `SIMULADO`, que registra sem enviar. Tudo fica em

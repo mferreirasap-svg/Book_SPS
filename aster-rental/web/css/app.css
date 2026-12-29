@@ -300,3 +300,15 @@ fieldset.cond legend{font-weight:600;font-size:13px;padding:0 4px}
 .canal{display:grid;grid-template-columns:110px 1fr 36px;gap:10px;align-items:center;font-size:13px}
 .canal .bar{margin-top:0}
 .canal b{text-align:right;font-variant-numeric:tabular-nums}
+
+/* boleto no portal */
+.boleto{border:1px solid var(--line,#CBD3D8);border-radius:6px;padding:14px;background:#fff;max-width:820px}
+.bol-topo{display:flex;gap:16px;align-items:baseline;border-bottom:2px solid var(--ink);padding-bottom:6px;margin-bottom:8px;flex-wrap:wrap}
+.bol-topo b{font-size:18px;border-right:2px solid var(--ink);padding-right:14px}
+.bol-linha{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;letter-spacing:.3px;word-break:break-all}
+.bol-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line,#CBD3D8);border-left:1px solid var(--line,#CBD3D8)}
+.bol-grid>div{border-right:1px solid var(--line,#CBD3D8);border-bottom:1px solid var(--line,#CBD3D8);padding:5px 8px;font-size:13px;min-width:0}
+.bol-grid small{display:block;font-size:10.5px;color:var(--muted,#6B7780)}
+.bol-grid .span2{grid-column:span 2}.bol-grid .span3{grid-column:span 3}
+.boleto svg.barras{display:block;width:100%;max-width:520px;height:54px;margin-top:12px;fill:#000}
+@media (max-width:600px){.bol-grid{grid-template-columns:1fr}.bol-grid .span2,.bol-grid .span3{grid-column:auto}}

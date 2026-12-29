@@ -173,3 +173,34 @@ test('portal: cliente vê títulos e resumo financeiro só dele', async () => {
   assert.ok(f.body.titulos.every((t) => t.CardCode === undefined || t.CardCode === 'C0001'));
   assert.ok('aberto' in f.body.resumo);
 });
+
+test('portal: boleto do título em aberto e 2ª via do vencido com multa e juros; título de outro cliente não', async () => {
+  const venc = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
+  const vencida = await b1.request('POST', 'Invoices', { CardCode: 'C0001', DocDate: venc, DocDueDate: venc, DocumentLines: [{ ItemCode: 'SLOC001', Quantity: 1, UnitPrice: 1000 }] });
+  const aberta = await b1.request('POST', 'Invoices', { CardCode: 'C0001', DocDate: HOJE, DocDueDate: '2099-01-10', DocumentLines: [{ ItemCode: 'SLOC001', Quantity: 1, UnitPrice: 500 }] });
+  const outra = await b1.request('POST', 'Invoices', { CardCode: 'C0002', DocDate: HOJE, DocDueDate: '2099-01-10', DocumentLines: [{ ItemCode: 'SLOC001', Quantity: 1, UnitPrice: 300 }] });
+  const r = await admin.post('/api/portal/accesses', { cardCode: 'C0001', nome: 'Paulo', email: 'bol@horizonte.example' });
+  const c = client(app);
+  const s = await c.post('/api/public/portal/login', { email: 'bol@horizonte.example', codigo: r.body.codigo });
+  const h = { 'x-portal-token': s.body.token };
+  assert.equal((await c.get('/api/public/portal/financeiro', h)).body.boletoNoPortal, true);
+  const a = await c.get(`/api/public/portal/boleto/${aberta.DocEntry}`, h);
+  assert.equal(a.status, 200, JSON.stringify(a.body));
+  assert.equal(a.body.segundaVia, false);
+  assert.equal(a.body.total, 500);
+  assert.equal(a.body.codigoBarras.length, 44);
+  assert.equal(a.body.linhaDigitavel.replace(/\D/g, '').length, 47);
+  assert.equal(a.body.codigoBarras.slice(9, 19), '0000050000', 'valor no código de barras');
+  const v = await c.get(`/api/public/portal/boleto/${vencida.DocEntry}`, h);
+  assert.equal(v.body.segundaVia, true);
+  assert.equal(v.body.vencimento, HOJE);
+  assert.equal(v.body.dias, 10);
+  assert.equal(v.body.multa, 20);
+  assert.equal(v.body.juros, 3.33);
+  assert.equal(v.body.total, 1023.33);
+  assert.equal((await c.get(`/api/public/portal/boleto/${outra.DocEntry}`, h)).status, 404);
+  await admin.put('/api/config/parameters', { BOL_PROV: 'NAO' });
+  assert.equal((await c.get(`/api/public/portal/boleto/${aberta.DocEntry}`, h)).status, 404);
+  assert.equal((await c.get('/api/public/portal/financeiro', h)).body.boletoNoPortal, false);
+  await admin.put('/api/config/parameters', { BOL_PROV: 'SIMULADO' });
+});

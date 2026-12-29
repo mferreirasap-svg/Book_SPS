@@ -108,7 +108,7 @@ async function inicio() {
   else if (estado.aba === 'novo') corpo = await telaNovo();
   else if (estado.aba === 'orcamentos') corpo = telaOrcamentos(orc);
   else if (estado.aba === 'equipamentos') corpo = await telaEquipamentos();
-  else if (estado.aba === 'financeiro') corpo = estado.extrato ? await telaExtrato(estado.extrato) : await telaFinanceiro();
+  else if (estado.aba === 'financeiro') corpo = estado.boleto ? await telaBoleto(estado.boleto) : estado.extrato ? await telaExtrato(estado.extrato) : await telaFinanceiro();
   else corpo = telaChamados(lista);
   moldura(`<p class="pt-ola">Olá, <b>${esc(me.nome)}</b> · ${esc(me.cliente)}</p>
     ${orc.length && estado.aba !== 'orcamentos' ? `<div class="msg warn">Há ${orc.length} orçamento(s) aguardando a sua aprovação. <button type="button" class="mini" data-aba="orcamentos">Ver</button></div>` : ''}
@@ -194,9 +194,56 @@ async function telaFinanceiro() {
     <td>${t.contrato ? `Contrato ${t.contrato}${t.competencia ? ` · ${compTxt(t.competencia)}` : ''}` : t.os ? `Assistência técnica (OS ${t.os})` : esc(t.descricao)}</td>
     <td class="num">${brl(t.total)}</td><td class="num">${brl(t.saldo)}</td><td><span class="badge ${SIT_FIN[t.situacao][1]}">${SIT_FIN[t.situacao][0]}</span></td>
     <td class="right" style="white-space:nowrap">${t.contrato && t.competencia ? `<button type="button" class="mini" data-pt="extrato" data-ctr="${t.contrato}" data-comp="${esc(t.competencia)}">Extrato</button>` : ''}
-      ${t.linhaDigitavel && t.situacao !== 'pago' ? `<button type="button" class="mini" data-pt="copiar" data-txt="${esc(t.linhaDigitavel)}">Copiar linha digitável</button>` : ''}</td></tr>`).join('')
+      ${f.boletoNoPortal && t.situacao !== 'pago' ? `<button type="button" class="mini ${t.situacao === 'vencido' ? 'primary' : ''}" data-pt="boleto" data-doc="${t.DocEntry}">${t.situacao === 'vencido' ? '2ª via do boleto' : 'Boleto'}</button>`
+        : t.linhaDigitavel && t.situacao !== 'pago' ? `<button type="button" class="mini" data-pt="copiar" data-txt="${esc(t.linhaDigitavel)}">Copiar linha digitável</button>` : ''}</td></tr>`).join('')
     || '<tr><td colspan="8" class="empty">Nenhuma nota emitida.</td></tr>'}</tbody></table></div>
   <p class="sub">Dúvidas sobre valores? Abra um chamado do tipo "Dúvida / solicitação" citando o número da NF.</p></div>`;
+}
+
+/** Código de barras "2 de 5 intercalado" (padrão do boleto) em SVG. */
+function barrasITF(codigo) {
+  const P = ['00110', '10001', '01001', '11000', '00101', '10100', '01100', '00011', '10010', '01010'];
+  const fino = 1;
+  const largo = 3;
+  let x = 10;
+  const barras = [];
+  const add = (larg, preta) => {
+    if (preta) barras.push(`<rect x="${x}" y="0" width="${larg}" height="50"/>`);
+    x += larg;
+  };
+  [0, 0, 0, 0].forEach((_, i) => add(fino, i % 2 === 0)); // início: fina preta, fina branca, fina preta, fina branca
+  for (let i = 0; i < codigo.length; i += 2) {
+    const a = P[Number(codigo[i])];
+    const b = P[Number(codigo[i + 1])];
+    for (let j = 0; j < 5; j++) {
+      add(a[j] === '1' ? largo : fino, true);
+      add(b[j] === '1' ? largo : fino, false);
+    }
+  }
+  add(largo, true);
+  add(fino, false);
+  add(fino, true); // fim: larga preta, fina branca, fina preta
+  return `<svg class="barras" viewBox="0 0 ${x + 10} 50" preserveAspectRatio="none" role="img" aria-label="código de barras">${barras.join('')}</svg>`;
+}
+
+async function telaBoleto(doc) {
+  const b = await p('GET', `/boleto/${doc}`);
+  const d = (s) => s.split('-').reverse().join('/');
+  return `<div class="card"><button type="button" class="mini" data-pt="voltarFin">‹ Financeiro</button>
+    <h2 style="margin-top:10px">${b.segundaVia ? '2ª via do boleto' : 'Boleto'} — NF nº ${b.numero}</h2>
+    ${b.simulado ? '<div class="msg warn">Boleto simulado para homologação: não pague. No ambiente do cliente, o boleto vem do banco pelo add-on de cobrança.</div>' : ''}
+    <div class="boleto">
+      <div class="bol-topo"><b>${esc(b.banco)}-7</b><span class="bol-linha">${esc(b.linhaDigitavel)}</span></div>
+      <div class="bol-grid">
+        <div class="span2"><small>Beneficiário</small>${esc(b.beneficiario)}</div><div><small>Vencimento</small><b>${d(b.vencimento)}</b></div>
+        <div class="span2"><small>Pagador</small>${esc(b.pagador.nome)} ${b.pagador.documento ? `· ${esc(b.pagador.documento)}` : ''}</div><div><small>Agência / código do beneficiário</small>${esc(b.agenciaConta)}</div>
+        <div><small>Nº do documento</small>${b.numero}</div><div><small>Nosso número</small>${esc(b.nossoNumero)}</div><div><small>(=) Valor cobrado</small><b>${brl(b.total)}</b></div>
+        ${b.segundaVia ? `<div class="span3"><small>Composição</small>Saldo ${brl(b.saldo)} (vencido em ${d(b.vencimentoOriginal)}) + multa ${brl(b.multa)} + juros de ${b.dias} dia(s) ${brl(b.juros)}</div>` : ''}
+        <div class="span3"><small>Instruções</small>${esc(b.instrucoes)}</div>
+      </div>
+      ${barrasITF(b.codigoBarras)}
+    </div>
+    <div class="row" style="margin-top:12px"><button type="button" class="primary" data-pt="copiar" data-txt="${esc(b.linhaDigitavel.replace(/\D/g, ''))}">Copiar linha digitável</button></div></div>`;
 }
 
 async function telaExtrato({ ctr, comp }) {
@@ -306,8 +353,12 @@ async function clique(b) {
       estado = { ...estado, extrato: { ctr: b.dataset.ctr, comp: b.dataset.comp } };
       return inicio();
     }
+    if (a === 'boleto') {
+      estado = { ...estado, boleto: b.dataset.doc, extrato: null };
+      return inicio();
+    }
     if (a === 'voltarFin') {
-      estado = { ...estado, extrato: null };
+      estado = { ...estado, extrato: null, boleto: null };
       return inicio();
     }
     if (a === 'copiar') {

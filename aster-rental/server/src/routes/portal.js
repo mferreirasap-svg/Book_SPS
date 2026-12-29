@@ -30,6 +30,7 @@ export default async function portalRoutes(app, { deps }) {
   app.post('/public/portal/chamados/:id/mensagens', comSessao(async (req, a) => portal.mensagem(req, a, req.params.id, req.body?.texto)));
   app.get('/public/portal/orcamentos', comSessao(async (_req, a) => portal.orcamentos(a)));
   app.get('/public/portal/financeiro', comSessao(async (_req, a) => portal.financeiro(a)));
+  app.get('/public/portal/boleto/:doc', comSessao(async (req, a) => portal.boleto(req, a, req.params.doc)));
   app.get('/public/portal/extrato/:ctr/:comp', comSessao(async (req, a) => portal.extrato(a, req.params.ctr, req.params.comp)));
   app.post('/public/portal/orcamentos/:id', comSessao(async (req, a) => portal.decidirOrcamento(req, a, req.params.id, req.body?.acao)));
 

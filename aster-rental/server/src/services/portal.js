@@ -3,6 +3,7 @@
 // Acesso: e-mail + código gerado pela locadora (só o resumo SHA-256 fica gravado). Sessão com prazo, uma por contato.
 import { SET, LN, CH1, OS1, DOM, CFG_DEFAULTS } from '../b1/schema.js';
 import { key, query, eq } from '../b1/odata.js';
+import { provedorBoleto, valorAtualizado } from './cobranca.js';
 import { daFilial } from '../config/catalogo.js';
 import { sha256, aleatorio } from '../lib/sha256.js';
 import { HttpError, badRequest, notFound, forbidden, agora, addHoras, d10, hoje, round2 } from '../lib/util.js';
@@ -210,8 +211,37 @@ export function createPortalService({ repos, audit, aftersales }) {
         boleto: Boolean(n.U_SPS_Boleto), linhaDigitavel: n.U_SPS_LinhaDig || '' };
     });
     const soma = (f) => round2(titulos.filter(f).reduce((s, t) => s + t.saldo, 0));
-    return { titulos, resumo: { aberto: soma((t) => t.situacao === 'aberto'), vencido: soma((t) => t.situacao === 'vencido'),
+    const c0 = await cfg();
+    return { boletoNoPortal: Boolean(provedorBoleto(c0)), titulos, resumo: { aberto: soma((t) => t.situacao === 'aberto'), vencido: soma((t) => t.situacao === 'vencido'),
       pago12m: round2(titulos.filter((t) => t.situacao === 'pago' && t.emissao >= `${Number(hoje().slice(0, 4)) - 1}${hoje().slice(4)}`).reduce((s, t) => s + t.pago, 0)) } };
+  }
+
+  /**
+   * Boleto do título em aberto ou 2ª via do vencido (valor com multa e juros até hoje, vencimento hoje).
+   * Só títulos do próprio cliente e com saldo. O adaptador vem de BOL_PROV.
+   */
+  async function boleto(req, a, docEntry) {
+    const c0 = await cfg();
+    const prov = provedorBoleto(c0);
+    if (!prov) throw notFound('Boleto');
+    const n = await sl.request('GET', `Invoices(${Number(docEntry)})`).catch(() => null);
+    if (!n || n.CardCode !== a.U_CardCode || n.Cancelled === 'tYES') throw notFound('Título');
+    const total = round2(Number(n.DocTotal) || (n.DocumentLines || []).reduce((s, l) => s + (Number(l.Quantity) || 0) * (Number(l.UnitPrice) || 0), 0));
+    const saldo = round2(total - Math.min(total, Number(n.PaidToDate) || 0));
+    if (saldo <= 0.01) throw badRequest('Este título já está pago.');
+    const venc = d10(n.DocDueDate) || d10(n.DocDate);
+    const vencido = venc < hoje();
+    const atual = vencido ? valorAtualizado({ saldo, vencimento: venc, pagarEm: hoje(), multaPct: c0.BOL_MULTA_PCT, jurosMes: c0.BOL_JUROS_MES })
+      : { dias: 0, multa: 0, juros: 0, total: saldo };
+    const novoVenc = vencido ? hoje() : venc;
+    const bp = await repos.partners.get(a.U_CardCode);
+    const doc = await prov.emitir({ banco: c0.BOL_BANCO || '341', titulo: { numero: n.DocNum, docEntry: n.DocEntry }, valor: atual.total, vencimento: novoVenc });
+    audit.record(req, { action: vencido ? 'segunda_via' : 'boleto', entity: 'titulo', id: n.DocEntry, after: { valor: atual.total, vencimento: novoVenc, portal: a.Code } });
+    return { simulado: Boolean(prov.simulado), segundaVia: vencido, numero: n.DocNum, emissao: d10(n.DocDate), vencimentoOriginal: venc, vencimento: novoVenc,
+      saldo, ...atual, beneficiario: c0.EMPRESA || '', pagador: { nome: bp?.CardName || a.U_CardName, documento: bp?.FederalTaxID || '' },
+      instrucoes: vencido ? `2ª via com multa de ${c0.BOL_MULTA_PCT}% e juros de ${c0.BOL_JUROS_MES}% ao mês. Não receber após ${novoVenc.split('-').reverse().join('/')}.`
+        : `Após o vencimento, multa de ${c0.BOL_MULTA_PCT}% e juros de ${c0.BOL_JUROS_MES}% ao mês.`,
+      banco: c0.BOL_BANCO || '341', ...doc };
   }
 
   /** Extrato da parcela (memória de cálculo) de um contrato do cliente. */
@@ -273,5 +303,5 @@ export function createPortalService({ repos, audit, aftersales }) {
   }
 
   return { listarAcessos, criarAcesso, novoCodigo, situacaoAcesso, entrar, sessao, sair, equipamentos, chamados, chamado, abrirChamado, mensagem, orcamentos,
-    decidirOrcamento, financeiro, extrato, tokenQR, infoQR, chamadoQR };
+    decidirOrcamento, financeiro, boleto, extrato, tokenQR, infoQR, chamadoQR };
 }
