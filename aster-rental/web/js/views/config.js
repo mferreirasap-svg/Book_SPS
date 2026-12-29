@@ -100,6 +100,7 @@ const campo = (p) => {
         <input type="number" min="0.5" step="0.5" data-sla="${p.k}" data-i="1" value="${esc(s || '')}" class="w80"> h para resolver</span>`;
     }
     default:
+      if (p.tipo === 'texto' && (p.max || 0) > 254) return `<textarea id="${id}" data-p="${p.k}" rows="3" maxlength="${p.max}">${esc(v)}</textarea>`;
       return `<input id="${id}" data-p="${p.k}" value="${esc(v)}" ${p.tipo === 'coord' ? 'placeholder="-19.9165,-44.0806"' : ''}>`;
   }
 };

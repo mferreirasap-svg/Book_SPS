@@ -37,7 +37,7 @@ export function distanciaM(lat1, lon1, lat2, lon2) {
 }
 const coordOk = (lat, lon) => Number.isFinite(Number(lat)) && Number.isFinite(Number(lon)) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(Number(lat) === 0 && Number(lon) === 0);
 
-export function createAfterSalesService({ repos, audit, integ, posicoes, config }) {
+export function createAfterSalesService({ repos, audit, integ, posicoes, config, msg }) {
   // Espelho nos objetos nativos do B1 (chamada de serviço e atividade). Falhas ficam no log de integração para reprocessar.
   const espelhar = {
     chamado: (req, id) => (integ && id ? integ.chamado(req, id) : null),
@@ -143,6 +143,8 @@ export function createAfterSalesService({ repos, audit, integ, posicoes, config 
     };
     const r = await repos.tickets.create(rec);
     audit.record(req, { action: 'criar', entity: 'chamado', id: r.DocEntry, after: { ...rec, [CH1]: undefined } });
+    if (msg) await msg.notificar('CHAMADO', { nome: rec.U_Contato || rec.U_CardName, email: rec.U_Email, fone: rec.U_Fone },
+      { chamado: r.DocNum, assunto: rec.U_Assunto, prazo: rec.U_PrazoSol.replace('T', ' ').replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1') }, `CHA-${r.DocNum}`);
     await espelhar.chamado(req, r.DocEntry);
     return getTicket(r.DocEntry);
   }
@@ -724,6 +726,11 @@ export function createAfterSalesService({ repos, audit, integ, posicoes, config 
     await repos.surveys.create({ Code: code, Name: code, U_OsEntry: os ? os.DocEntry : 0, U_ChaEntry: cha ? cha.DocEntry : Number(os?.U_ChaEntry) || 0,
       U_CardCode: doc.U_CardCode, U_CardName: doc.U_CardName, U_Email: doc.U_Email, U_Tecnico: os?.U_Tecnico || '', U_Enviada: hoje(), U_Nota: -1,
       U_Comentario: '', U_Respondida: '' });
+    if (msg) {
+      const c0 = await cfg();
+      const base = String(c0.MSG_URL_BASE || '').replace(/\/+$/, '');
+      await msg.notificar('PESQUISA', { nome: doc.U_Contato || doc.U_CardName, email: doc.U_Email, fone: doc.U_Fone }, { link: `${base}/#/pesquisa/${code}` }, `PESQ-${code.slice(0, 12)}`);
+    }
     return code;
   }
 

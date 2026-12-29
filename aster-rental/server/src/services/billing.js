@@ -6,14 +6,14 @@
 import { calcularParcela } from '../domain/billing/engine.js';
 import { SET, DOM } from '../b1/schema.js';
 import { daFilial } from '../config/catalogo.js';
-import { badRequest, conflict, forbidden, notFound, hoje, agora, compDe, compFmt, compRange, round2, pad, difDias, uid } from '../lib/util.js';
+import { badRequest, conflict, forbidden, notFound, hoje, agora, d10, compDe, compFmt, compRange, round2, pad, difDias, uid } from '../lib/util.js';
 
 const DOC_SET = { RAS: 'Drafts', PRE: 'Orders', FAT: 'Invoices' };
 const brl = (n) => (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const proxComp = (comp) => (comp.slice(4) === '12' ? `${Number(comp.slice(0, 4)) + 1}01` : `${comp.slice(0, 4)}${pad(Number(comp.slice(4)) + 1)}`);
 
-export function createBillingService({ repos, audit, jobs, integ, readjust }) {
+export function createBillingService({ repos, audit, jobs, integ, readjust, msg }) {
   async function context(comp) {
     const [regras, cfg, leituras, foras, multas, apontamentos, pendencias] = await Promise.all([
       repos.rules.map(), repos.settings.all(), repos.readings.list({ comp }), repos.offPeriods.list({}), repos.fines.list({ status: 'REP' }),
@@ -280,6 +280,11 @@ export function createBillingService({ repos, audit, jobs, integ, readjust }) {
     }
     if (descontoProximo && desconto > 0) await novaPend('Desconto concedido na parcela', desconto, principal[0].ItemCode, false, 'NEG', 'Desconto a recuperar no mês seguinte');
     audit.record(req, { action: 'faturar', entity: 'contrato', id: c.DocEntry, after: { comp, tipo, doc: criados.map((d) => d.DocNum), valor } });
+    if (msg && tipo !== 'RAS') {
+      const bp = await repos.partners.get(c.U_CardCode);
+      await msg.notificar('FATURA', { nome: c.U_CardName, email: bp?.EmailAddress, fone: bp?.Cellular || bp?.Phone1 }, { contrato: c.DocNum, competencia: compFmt(comp),
+        documento: criados[0].DocNum, valor: brl(valor), vencimento: criados[0].DocDueDate ? d10(criados[0].DocDueDate).split('-').reverse().join('/') : 'conforme a condição de pagamento' }, `CTR-${c.DocNum}-${comp}`);
+    }
     return { contrato: c.DocNum, cliente: c.U_CardName, docType: tipo, docTypeName: DOM.modoFat[tipo], docNum: criados[0].DocNum, docNum2: criados[1]?.DocNum || 0, valor };
   }
 

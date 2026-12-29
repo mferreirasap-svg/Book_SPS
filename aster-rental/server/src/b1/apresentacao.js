@@ -10,7 +10,7 @@ import { montarV6, montarV7, montarV9 } from './apresentacao-v6.js';
 const req = { user: { login: 'implantacao', name: 'Implantação', perms: Object.keys(PERMISSIONS), branches: [] }, id: 'apresentacao', ip: '' };
 
 // Aumente a cada mudança nos dados de apresentação: a base guardada de uma versão anterior é recriada ao abrir.
-export const VERSAO_APRESENTACAO = '10';
+export const VERSAO_APRESENTACAO = '11';
 
 /** Base guardada é de outra versão (ou não é de apresentação)? Então volta à semente e monta de novo. */
 export async function garantirApresentacao(sl, opts = {}) {
@@ -23,6 +23,8 @@ export async function garantirApresentacao(sl, opts = {}) {
 
 export async function montarApresentacao(sl, { posicoes } = {}) {
   const S = createServices({ sl, audit: { record() {} }, jobs: null, posicoes });
+  // links dos avisos (pesquisa, portal) apontam para um endereço de exemplo
+  await S.repos.settings.set('MSG_URL_BASE', 'https://aster.example');
   const { repos } = S;
   const h = hoje();
   const D = (n) => addDias(h, n);

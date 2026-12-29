@@ -227,3 +227,23 @@ test('parâmetro por filial: a filial do contrato vale sobre o geral; vazio volt
   assert.equal(daFilial({ FAT_ALCADA_ABONO: '200', 'FAT_ALCADA_ABONO@F2': '' }, 2).FAT_ALCADA_ABONO, '200');
   assert.equal(daFilial({ FAT_ALCADA_ABONO: '200', 'FAT_ALCADA_ABONO@F2': '900' }, 1).FAT_ALCADA_ABONO, '200');
 });
+
+test('avisos: reserva confirmada sai por e-mail e WhatsApp (simulado) com o texto parametrizado; teste valida o destino', async () => {
+  await admin.put('/api/config/parameters', { MSG_RESERVA: 'AMB', MSG_TPL_RESERVA: 'Oi {nome}, reserva {reserva} na {loja}. {inexistente}' });
+  const ret = addHoras(agora(), 72);
+  const r = await admin.post('/api/var/reservas', { categoria: 'ECO', lojaRet: 'CNF', dtRet: ret, dtDev: addHoras(ret, 48), nome: 'Bia Lopes', email: 'bia@example.com', fone: '(31) 98888-7777' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const msgs = (await admin.get('/api/messages?evento=RESERVA')).body.filter((m) => m.U_Ref === `RES-${r.body.DocNum}`);
+  assert.deepEqual(msgs.map((m) => m.U_Canal).sort(), ['EMA', 'WPP']);
+  assert.equal(msgs.find((m) => m.U_Canal === 'WPP').U_Para, '5531988887777');
+  assert.ok(msgs.every((m) => m.U_Status === 'SIM'));
+  assert.match(msgs[0].U_Corpo, /^Oi Bia Lopes, reserva \d+ na Aeroporto de Confins\. \{inexistente\}$/);
+  assert.equal((await admin.post('/api/messages/test', { canal: 'EMA', para: 'x' })).status, 400);
+  const t = await admin.post('/api/messages/test', { canal: 'WPP', para: '31 97777-6666' });
+  assert.equal(t.status, 200, JSON.stringify(t.body));
+  assert.equal(t.body.U_Status, 'SIM');
+  // desligado: não registra
+  await admin.put('/api/config/parameters', { MSG_RESERVA: 'N' });
+  const r2 = await admin.post('/api/var/reservas', { categoria: 'ECO', lojaRet: 'CNF', dtRet: ret, dtDev: addHoras(ret, 48), nome: 'Caio', email: 'caio@example.com' });
+  assert.equal((await admin.get('/api/messages?evento=RESERVA')).body.filter((m) => m.U_Ref === `RES-${r2.body.DocNum}`).length, 0);
+});

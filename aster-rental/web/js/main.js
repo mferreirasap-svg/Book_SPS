@@ -32,6 +32,7 @@ import * as balcao from './views/balcao.js';
 import * as reservas from './views/reservas.js';
 import * as racs from './views/racs.js';
 import * as pedagios from './views/pedagios.js';
+import * as mensagens from './views/mensagens.js';
 import * as tarifario from './views/tarifario.js';
 import { abrirPortal } from './portal.js';
 
@@ -71,6 +72,7 @@ const VIEWS = [
   { sec: 'Configuração' },
   { key: 'config', title: 'Configurações', perm: 'admin.parametros', mod: config },
   { key: 'cadastros', title: 'Famílias e regras', perm: 'contratos.ver', mod: cadastros },
+  { key: 'mensagens', title: 'Avisos enviados', perm: 'admin.parametros', mod: mensagens, mods: 'COM' },
   { key: 'integracao', title: 'Integração SAP B1', perm: ['admin.instalar', 'admin.parametros'], mod: integracao },
   { key: 'admin', title: 'Administração', perm: ['admin.usuarios', 'admin.instalar', 'admin.api', 'auditoria.ver'], mod: admin },
 ];

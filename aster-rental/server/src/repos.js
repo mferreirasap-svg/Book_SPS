@@ -273,6 +273,10 @@ export function createRepos(sl) {
     lojas: udtAll(SET.LOJ), categorias: udtAll(SET.CAT), tarifas: udtAll(SET.TAR), tarifasLinhas: udtAll(SET.TA1), adicionais: udtAll(SET.ADI),
     taxas: udtAll(SET.TRL), acordos: udtAll(SET.ACO), pedagios: udtAll(SET.PED), reservas: docVarejo(SET.RES), contratos: docVarejo(SET.RAC),
   };
+  const messages = {
+    ...udt(SET.MSG),
+    list: () => sl.getAll(query(SET.MSG, { orderby: 'Code desc' }), { max: 2000 }),
+  };
   const pendings = {
     ...udt(SET.PEN),
     list: ({ ctr, status } = {}) => sl.getAll(query(SET.PEN, { filter: and(ctr && eq('U_CtrEntry', Number(ctr)), status && eq('U_Status', status)), orderby: 'U_CompOrig asc' })),
@@ -282,5 +286,5 @@ export function createRepos(sl) {
   const period = (from, to) => and(ge('U_Data', from), le('U_Data', to));
 
   return { sl, assets, families, rules, contracts, movements, readings, offPeriods, installments, fines, settings, partners, items, period,
-    tickets, orders, technicians, plans, surveys, operators, appointments, adjustments, vehicleDocs, calendar, indices, readjusts, pendings, checklists, varejo };
+    tickets, orders, technicians, plans, surveys, operators, appointments, adjustments, vehicleDocs, calendar, indices, readjusts, pendings, checklists, varejo, messages };
 }

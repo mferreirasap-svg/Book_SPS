@@ -184,6 +184,9 @@ export async function montarV9({ S, h, tenta }) {
   const reserva = (o) => tenta(() => S.varejo.reservar({ user: { login: 'site', perms: [] } }, { plano: 'KML', canal: 'SIT', ...o }));
   const retirar = (o) => tenta(() => S.varejo.retirar({ user: { login: 'balcao.cnf', perms: [] } }, { garantia: { forma: 'CAR', cartao: { bandeira: 'Visa', final: '4242' } }, combRet: 8, ...o }));
 
+  // histórico sem avisos (seriam mensagens de hoje sobre locações passadas)
+  const avisos = S.config ? { MSG_RESERVA: 'N', MSG_RECIBO: 'N' } : null;
+  if (avisos) await tenta(() => S.config.salvarParametros({ user: { login: 'admin', perms: [] } }, avisos));
   // histórico dos últimos 30 dias (para o painel): locações fechadas, parte vinda de reserva, e reservas não comparecidas
   const hist = [
     ['VAR-001', 'CNF', 'ECO', 27, 3, 'PROT-TOT:1', 'SIT'], ['VAR-008', 'CNF', 'SUV', 25, 4, 'PROT-BAS:1', 'BAL'], ['VAR-004', 'SAV', 'ECO', 23, 2, 'CADEIRINHA:1', 'SIT'],
@@ -224,6 +227,8 @@ export async function montarV9({ S, h, tenta }) {
   }
   await retirar({ acordo: 'SERRAZUL', ativo: 'VAR-003', categoria: 'ECO', lojaRet: 'CNF', lojaDev: 'CNF', dtRet: mais(-20), dtDevPrev: mais(28),
     condutores: cond('Téc. Rogério Alves', '447.851.230-90', '1991-02-17'), checklist: ok });
+
+  if (avisos) await tenta(() => S.config.salvarParametros({ user: { login: 'admin', perms: [] } }, { MSG_RESERVA: 'AMB', MSG_RECIBO: 'EMA' }));
 
   // reservas: hoje (uma já no horário), amanhã e em outra loja
   await reserva({ categoria: 'ECO', lojaRet: 'CNF', lojaDev: 'CNF', dtRet: mais(-0.5), dtDev: mais(71.5), nome: 'Carla Mendes', doc: '529.982.247-25', fone: '(31) 98877-1020',

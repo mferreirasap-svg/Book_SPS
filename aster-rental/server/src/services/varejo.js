@@ -7,6 +7,7 @@ import { gatewayDe } from './pagamentos.js';
 import { anexarFotos } from './anexos.js';
 import { validarFotos } from '../lib/fotos.js';
 import { badRequest, forbidden, notFound, conflict, agora, d10, round2, addDias, hoje } from '../lib/util.js';
+const brl = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 const dt16 = (v) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : '');
@@ -17,7 +18,7 @@ const anosEntre = (a, b) => {
 };
 const CANAIS = { BAL: 'Balcão', SIT: 'Site / app', AGE: 'Agência', COR: 'Corporativo', TEL: 'Telefone' };
 
-export function createRetailService({ repos, audit, config }) {
+export function createRetailService({ repos, audit, config, msg }) {
   const sl = repos.sl;
   const V = repos.varejo;
   const cfg = async () => ({ ...CFG_DEFAULTS, ...(await repos.settings.all()) });
@@ -214,6 +215,11 @@ export function createRetailService({ repos, audit, config }) {
     };
     const r = await V.reservas.create(rec);
     audit.record(req, { action: 'reservar', entity: 'varejo_reserva', id: r.DocEntry, after: { ...rec, [RE1]: undefined } });
+    if (msg) {
+      const loja = await V.lojas.get(q.loja);
+      await msg.notificar('RESERVA', { nome: rec.U_Nome, email: rec.U_Email, fone: rec.U_Fone }, { reserva: r.DocNum, categoria: q.categoria.Name, loja: loja?.Name || q.loja,
+        retirada: q.ret.replace('T', ' ').replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1'), valor: brl(q.total) }, `RES-${r.DocNum}`);
+    }
     return { ...r, cotacao: q };
   }
 
@@ -470,6 +476,11 @@ export function createRetailService({ repos, audit, config }) {
       U_Status: 'FEC', U_PreAutSt: r.U_Garantia === 'CAR' ? 'CAP' : r.U_PreAutSt, U_Obs: pct ? `Desconto ${pct}%: ${str(input.motivo, 200)}` : r.U_Obs,
       [RA3]: pagamentos }, r.U_Versao);
     audit.record(req, { action: 'fechar', entity: 'varejo_contrato', id, after: { bruto, desconto, total, doc: doc?.DocNum } });
+    if (msg) {
+      const bp = await repos.partners.get(r.U_CardCode);
+      await msg.notificar('RECIBO', { nome: (r[RA1] || [])[0]?.U_Nome || r.U_CardName, email: bp?.EmailAddress, fone: bp?.Phone1 },
+        { contrato: r.DocNum, placa: r.U_Placa, valor: brl(total) }, `RAC-${r.DocNum}`);
+    }
     return { ...(await contrato(id)), avisoB1 };
   }
 

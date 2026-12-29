@@ -241,6 +241,10 @@ Módulo **VAR** (depende de veículos), ligado pelo segmento "Varejo de veículo
 - **Reservas:** cotação com disponibilidade por categoria (frota + chegadas − reservas, com overbooking), cancelamento e não comparecimento.
 - **Lojas e tarifas:** lojas (filial e depósito do B1), categorias (ACRISS, idade, garantia, item da diária), tabelas de preço por canal, loja e acordo
   corporativo, proteções e adicionais, taxas entre lojas.
+- **Avisos por e-mail e WhatsApp (módulo Avisos):** pesquisa de satisfação, fatura emitida, chamado aberto, reserva confirmada e recibo do varejo.
+  Para cada evento: não avisar, e-mail, WhatsApp ou os dois; o texto é editável com campos (`{nome}`, `{valor}`...). O envio passa por um
+  adaptador por provedor (`server/src/services/mensagens.js`); nesta versão só o `SIMULADO`, que registra sem enviar. Tudo fica em
+  Configuração › Avisos enviados (`@SPS_LMSG`), com botão de teste. Erro no provedor nunca desfaz a operação.
 - **Fotos como anexos nativos:** com `B1_ANEXOS = S` (Integração › De-para), as fotos da entrega/devolução vão para o `Attachments2` (upload multipart
   para a pasta de anexos do B1) e a NF de remessa/retorno ou a transferência aponta para elas (`AttachmentEntry`); idem as fotos do chamado na
   chamada de serviço e as fotos de saída e devolução do varejo na nota do fechamento. Nome do arquivo: `ASTER-MOV-<nº>-<ordem>-<legenda>`.
@@ -306,7 +310,7 @@ Tela **Configuração › Integração SAP B1**:
 
 - Modo offline no celular.
 - Proposta e pré-contrato a partir de cotação e pedido do B1.
-- Envio da fatura, do extrato e da pesquisa de satisfação por e-mail (hoje a pesquisa é gerada e o link pode ser copiado).
+- Adaptadores reais de e-mail (SMTP ou serviço) e WhatsApp Business (modelos aprovados) para os avisos.
 - Pós-venda, próxima etapa: app do técnico offline, SLA em horário comercial, mapa com serviço de mapas licenciado e contrato de manutenção de equipamento do cliente.
 - Boleto/2ª via no portal, conforme o add-on bancário da Macromaq.
 - Varejo, fase 2: gateway de pagamento definido, reserva pelo site/app.

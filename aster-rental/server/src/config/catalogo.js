@@ -17,6 +17,7 @@ export const MODULOS = [
   { id: 'MAN', nome: 'Manutenção da frota (oficina)', desc: 'OS interna, baixa de peças, serviços de terceiros, custos e disponibilidade.' },
   { id: 'GEO', nome: 'Mapa da equipe', desc: 'Posição do técnico no início e fim da OS, rota do dia (LGPD).', requer: ['PV'] },
   { id: 'API', nome: 'Integrações por API', desc: 'Chaves de acesso para Salesforce, telemetria, site e BI.' },
+  { id: 'COM', nome: 'Avisos por e-mail e WhatsApp', desc: 'Pesquisa de satisfação, fatura emitida, chamado aberto, reserva e recibo do varejo, com textos editáveis.' },
   { id: 'VAR', nome: 'Varejo de veículos', desc: 'Lojas, categorias, tarifário, reservas, balcão (retirada e devolução) e fechamento com cartão ou PIX.', requer: ['VEI'] },
 ];
 export const MODULO_IDS = MODULOS.map((m) => m.id);
@@ -24,15 +25,15 @@ export const MODULO_IDS = MODULOS.map((m) => m.id);
 /* ---------------- segmentos ---------------- */
 export const SEGMENTOS = [
   { id: 'MAQ', nome: 'Locadora de máquinas e equipamentos', desc: 'Linha amarela, geradores, plataformas, compactação. Cobrança por mês ou diária, franquia de horas.',
-    modulos: ['LOC', 'MAQ', 'LEI', 'MO', 'CART', 'PV', 'PORT', 'MAN', 'GEO'],
+    modulos: ['LOC', 'MAQ', 'LEI', 'MO', 'CART', 'PV', 'PORT', 'MAN', 'GEO', 'COM'],
     padroes: { FAT_CONFERENCIA: 'FRANQUIA' } },
   { id: 'FROTA', nome: 'Locadora de frota para empresas', desc: 'Carros, picapes e caminhões em contrato mensal, franquia de km, condutor e multas.',
-    modulos: ['LOC', 'VEI', 'MUL', 'DOC', 'LEI', 'CART', 'PV', 'PORT', 'MAN'],
+    modulos: ['LOC', 'VEI', 'MUL', 'DOC', 'LEI', 'CART', 'PV', 'PORT', 'MAN', 'COM'],
     padroes: { FAT_CONFERENCIA: 'FRANQUIA' } },
   { id: 'MISTA', nome: 'Locadora de máquinas e veículos', desc: 'Atende os dois públicos, no mesmo contrato ou em contratos separados.',
     modulos: MODULO_IDS, padroes: {} },
   { id: 'VAR', nome: 'Locadora de veículos (varejo)', desc: 'Lojas e balcão, reservas por categoria, garantia no cartão ou PIX, devolução em outra loja.',
-    modulos: ['LOC', 'VEI', 'VAR', 'MUL', 'DOC', 'MAN', 'API'], padroes: {} },
+    modulos: ['LOC', 'VEI', 'VAR', 'MUL', 'DOC', 'MAN', 'API', 'COM'], padroes: {} },
 ];
 
 /** Módulos ativos a partir do parâmetro MODULOS (lista separada por ;). Vazio = todos (base antiga). */
@@ -71,6 +72,7 @@ const ROTAS = [
   [/^\/geo/, ['GEO']],
   [/^\/integration\/api|^\/admin\/api-keys/, ['API']],
   [/^\/var\//, ['VAR']],
+  [/^\/messages/, ['COM']],
 ];
 export function modulosDaRota(path) {
   const p = path.replace(/^\/api/, '').split('?')[0];
@@ -143,6 +145,23 @@ export const PARAMETROS = [
   // listas de apoio
   P('EQUIPES', 'LOC', 'Gestão do contrato', 'Equipes técnicas', 'lista', { tela: 'lista', ajuda: 'Responsáveis por contratos, chamados e OS; usadas nos filtros.' }),
   P('REGIOES', 'LOC', 'Gestão do contrato', 'Regiões', 'lista', { tela: 'lista', ajuda: 'Regiões de atendimento; usadas nos filtros.' }),
+  // avisos (COM): quando avisar, por qual canal e com qual texto ({campos} são trocados pelos dados do evento)
+  P('MSG_EMAIL_PROV', 'COM', 'Provedores', 'Envio de e-mail', 'opcoes', { opcoes: { SIMULADO: 'Simulado (registra, não envia)' },
+    ajuda: 'O adaptador real (SMTP ou serviço de e-mail) entra na implantação; a interface é a mesma.' }),
+  P('MSG_WPP_PROV', 'COM', 'Provedores', 'Envio de WhatsApp', 'opcoes', { opcoes: { SIMULADO: 'Simulado (registra, não envia)' },
+    ajuda: 'O adaptador real (API oficial do WhatsApp Business) entra na implantação; mensagens fora da janela de 24 h usam modelo aprovado.' }),
+  P('MSG_REMETENTE', 'COM', 'Provedores', 'Remetente do e-mail', 'texto', { max: 150 }),
+  P('MSG_URL_BASE', 'COM', 'Provedores', 'Endereço do Áster para links (pesquisa, portal)', 'texto', { max: 150, ajuda: 'Ex.: https://aster.suaempresa.com.br. Vazio usa o endereço desta tela.' }),
+  P('MSG_PESQUISA', 'COM', 'Quando avisar', 'Pesquisa de satisfação gerada', 'opcoes', { opcoes: { N: 'Não avisar', EMA: 'E-mail', WPP: 'WhatsApp', AMB: 'E-mail e WhatsApp' } }),
+  P('MSG_FATURA', 'COM', 'Quando avisar', 'Fatura da locação emitida', 'opcoes', { opcoes: { N: 'Não avisar', EMA: 'E-mail', WPP: 'WhatsApp', AMB: 'E-mail e WhatsApp' } }),
+  P('MSG_CHAMADO', 'COM', 'Quando avisar', 'Chamado aberto (confirmação ao cliente)', 'opcoes', { opcoes: { N: 'Não avisar', EMA: 'E-mail', WPP: 'WhatsApp', AMB: 'E-mail e WhatsApp' } }),
+  P('MSG_RESERVA', 'COM', 'Quando avisar', 'Reserva do varejo confirmada', 'opcoes', { opcoes: { N: 'Não avisar', EMA: 'E-mail', WPP: 'WhatsApp', AMB: 'E-mail e WhatsApp' } }),
+  P('MSG_RECIBO', 'COM', 'Quando avisar', 'Locação do varejo encerrada (recibo)', 'opcoes', { opcoes: { N: 'Não avisar', EMA: 'E-mail', WPP: 'WhatsApp', AMB: 'E-mail e WhatsApp' } }),
+  P('MSG_TPL_PESQUISA', 'COM', 'Textos', 'Pesquisa — campos: {nome} {empresa} {link}', 'texto', { max: 1000 }),
+  P('MSG_TPL_FATURA', 'COM', 'Textos', 'Fatura — {nome} {contrato} {competencia} {documento} {valor} {vencimento}', 'texto', { max: 1000 }),
+  P('MSG_TPL_CHAMADO', 'COM', 'Textos', 'Chamado — {nome} {chamado} {assunto} {prazo}', 'texto', { max: 1000 }),
+  P('MSG_TPL_RESERVA', 'COM', 'Textos', 'Reserva — {nome} {reserva} {categoria} {loja} {retirada} {valor}', 'texto', { max: 1000 }),
+  P('MSG_TPL_RECIBO', 'COM', 'Textos', 'Recibo — {nome} {contrato} {placa} {valor} {empresa}', 'texto', { max: 1000 }),
   P('INDICES', 'CART', 'Reajuste', 'Índices de reajuste', 'lista', { tela: 'lista', ajuda: 'Os valores mensais ficam em Carteira e reajustes › Índices.' }),
 ];
 // Parâmetros técnicos de integração (tela Integração SAP B1 › De-para): registrados para validar e saber o módulo.
