@@ -22,6 +22,7 @@ async function detectar() {
     const { createDemoBackend } = await import('./demo/backend.js');
     demo = await createDemoBackend();
     modo = 'demo';
+    document.documentElement.dataset.demo = '1';
   }
   return modo;
 }

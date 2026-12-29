@@ -171,21 +171,60 @@ export const ico = (k) => `<svg class="ico" viewBox="0 0 24 24"><path d="${ICON[
 export const SETA = '<svg class="go" viewBox="0 0 24 24"><path d="M3 9.5h9V5l9 7-9 7v-4.5H3z"/></svg>';
 export const SEARCH = '<svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.18-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>';
 
-/** Baixa uma planilha CSV (abre no Excel, separador ";" e vírgula decimal). */
+/** Planilha CSV (abre no Excel, separador ";" e vírgula decimal). Onde o navegador não deixa baixar (a demonstração publicada
+ * roda numa moldura que bloqueia downloads), abre uma prévia com "Copiar para o Excel" (colunas separadas por tabulação). */
 export function baixarCSV(nome, cabecalho, linhas) {
+  const fmt = (v) => (typeof v !== 'number' ? String(v ?? '') : Number.isInteger(v) ? String(v)
+    : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }));
   const cel = (v) => {
-    const s = typeof v === 'number' ? v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }) : String(v ?? '');
+    const s = fmt(v);
     return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const txt = [cabecalho, ...linhas].map((l) => l.map(cel).join(';')).join('\r\n');
-  const url = URL.createObjectURL(new Blob([`\ufeff${txt}`], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nome;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  const baixar = () => {
+    const url = URL.createObjectURL(new Blob([`\ufeff${txt}`], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nome;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+  if (!document.documentElement.dataset.demo) return baixar();
+  const tab = [cabecalho, ...linhas].map((l) => l.map((v) => fmt(v).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
+  const prev = linhas.slice(0, 8);
+  const m = modal(`<h2>Exportar planilha</h2>
+    <p class="sub">${esc(nome)} · ${linhas.length} linha(s). Copie e cole no Excel (as colunas já vêm separadas) ou baixe o arquivo CSV.</p>
+    <div class="tbl" style="max-height:300px"><table><thead><tr>${cabecalho.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
+    <tbody>${prev.map((l) => `<tr>${l.map((v) => `<td>${esc(fmt(v))}</td>`).join('')}</tr>`).join('')}
+    ${linhas.length > prev.length ? `<tr><td colspan="${cabecalho.length}" class="sub">… e mais ${linhas.length - prev.length} linha(s)</td></tr>` : ''}</tbody></table></div>
+    <textarea id="csvTxt" readonly rows="3" style="width:100%;margin-top:10px;font-family:ui-monospace,monospace;font-size:12px">${esc(tab)}</textarea>
+    <div class="dlg-actions"><button type="button" data-c="fechar">Fechar</button><button type="button" data-c="baixar">Baixar CSV</button>
+    <button type="button" class="primary" data-c="copiar">Copiar para o Excel</button></div>`, { largo: true });
+  m.onclick = (e) => {
+    const b = e.target.closest('[data-c]');
+    if (!b) return;
+    if (b.dataset.c === 'fechar') return closeModal();
+    if (b.dataset.c === 'baixar') {
+      baixar();
+      return toast('Se o download não começar, este ambiente bloqueia arquivos: use "Copiar para o Excel".', 'info');
+    }
+    const ta = m.querySelector('#csvTxt');
+    const fallback = () => {
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch {
+        ok = false;
+      }
+      toast(ok ? 'Copiado. Cole no Excel com Ctrl+V.' : 'Texto selecionado: use Ctrl+C e cole no Excel.', ok ? 'ok' : 'info');
+    };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(tab).then(() => toast('Copiado. Cole no Excel com Ctrl+V.'), fallback);
+    else fallback();
+  };
 }
 
 export function pager(p) {

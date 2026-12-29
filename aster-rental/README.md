@@ -316,6 +316,6 @@ Tela **Configuração › Integração SAP B1**:
 - Proposta e pré-contrato a partir de cotação e pedido do B1.
 - Adaptadores reais de e-mail (SMTP ou serviço) e WhatsApp Business (modelos aprovados) para os avisos.
 - Pós-venda, próxima etapa: app do técnico offline, SLA em horário comercial, mapa com serviço de mapas licenciado e contrato de manutenção de equipamento do cliente.
-- Boleto/2ª via no portal, conforme o add-on bancário da Macromaq.
+- Adaptador do boleto real (add-on bancário da Macromaq) no lugar do simulado; a tela e as regras de 2ª via já estão prontas.
 - Varejo, fase 2: gateway de pagamento definido, reserva pelo site/app.
 - Teste de carga, teste de invasão e homologação com cliente piloto.
