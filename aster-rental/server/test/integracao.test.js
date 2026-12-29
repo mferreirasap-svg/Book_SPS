@@ -215,3 +215,29 @@ test('conferência de séries: aponta documento cancelado no B1, gera de novo e 
   assert.equal(g.body.ok, true, JSON.stringify(g.body));
   assert.equal((await admin.get('/api/integration/serials/check')).body.linhas.find((l) => l.ativo === ok.ativo).situacao, 'OK');
 });
+
+test('fotos como anexo nativo: com B1_ANEXOS = S a entrega leva as fotos para o Attachments2 e o documento aponta para elas', async () => {
+  const { arquivosDasFotos } = await import('../src/services/anexos.js');
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  const arq = arquivosDasFotos([{ src: png, legenda: 'Painel / horímetro' }], 'ASTER-MOV-9');
+  assert.equal(arq[0].nome, 'ASTER-MOV-9-1-Painel-horimetro');
+  assert.equal(arq[0].ext, 'png');
+  assert.ok(arq[0].bytes.length > 50);
+  assert.equal((await admin.put('/api/config/parameters', { B1_ANEXOS: 'S' })).status, 200);
+  const c = await admin.post('/api/contracts', { U_CardCode: 'C0004', U_Tipo: 'LOC', U_DtInicio: `${HOJE.slice(0, 8)}01`, U_DtFim: '2030-12-31', U_DiaFat: 10, U_Filial: 1,
+    U_ModoFat: 'RAS', [LN]: [{ U_Ativo: 'EQP-0006', U_Regra: 'MENSAL', U_Valor: 9000, U_ItemCode: 'SLOC001' }] });
+  assert.equal(c.status, 200, JSON.stringify(c.body));
+  const livre = (await admin.get('/api/assets/EQP-0006')).body;
+  if (livre.U_Status !== 'DIS') return; // equipamento usado por outro teste: o cálculo dos arquivos já foi conferido acima
+  await admin.post(`/api/contracts/${c.body.DocEntry}/status`, { status: 'ATV', U_Versao: c.body.U_Versao });
+  const itens = (await admin.get('/api/checklist/EQP')).body.itens;
+  const ent = await admin.post('/api/movements', { tipo: 'ENT', contrato: c.body.DocEntry, linha: 1, data: HOJE, leitura: Number(livre.U_Medidor) + 1, checklist: checklist(itens),
+    responsavel: 'João', fotos: [{ src: png, legenda: 'Frente' }, { src: png, legenda: 'Painel' }] });
+  assert.equal(ent.status, 200, JSON.stringify(ent.body));
+  assert.ok(ent.body.integracao.ok, JSON.stringify(ent.body.integracao));
+  const nf = sets().DeliveryNotes.find((d) => d.U_SPS_MovEntry === ent.body.DocEntry);
+  assert.ok(nf.AttachmentEntry, 'a NF de remessa aponta para o anexo');
+  const anexo = sets().Attachments2.find((a) => a.AbsoluteEntry === nf.AttachmentEntry);
+  assert.deepEqual(anexo.Attachments2_Lines.map((l) => `${l.FileName}.${l.FileExtension}`), [`ASTER-MOV-${ent.body.DocNum}-1-Frente.png`, `ASTER-MOV-${ent.body.DocNum}-2-Painel.png`]);
+  await admin.put('/api/config/parameters', { B1_ANEXOS: 'N' });
+});

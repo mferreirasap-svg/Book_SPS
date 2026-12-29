@@ -4,6 +4,7 @@
 //   - OS agendada → Atividade (Activities) na agenda do técnico, ligada à chamada;
 //   - faturamento → série, utilização, forma de pagamento (boleto), condição, vendedor, projeto e endereço de entrega.
 // Cada envio fica no log (@SPS_LINT). Falha no B1 não desfaz a operação do Áster: o registro fica com erro para reprocessar.
+import { anexarFotos } from './anexos.js';
 import { SET, SCHEMA, SCHEMA_VERSION, CFG_DEFAULTS, DOM } from '../b1/schema.js';
 import { query, eq, key } from '../b1/odata.js';
 import { badRequest, notFound, agora, d10 } from '../lib/util.js';
@@ -128,8 +129,12 @@ export function createIntegrationService({ repos, audit }) {
       if (m.U_Tipo === 'ENT') docs.push(await gerarDoc(c0, c, m, m.U_Ativo, 'REM'));
       if (m.U_Tipo === 'SUB' && m.U_AtivoNovo) docs.push(await gerarDoc(c0, c, m, m.U_AtivoNovo, 'REM'));
       const ult = docs[docs.length - 1];
+      // fotos da vistoria como anexo nativo de cada documento gerado
+      const anexo = await anexarFotos(sl, c0, m.U_Fotos, `ASTER-MOV-${m.DocNum}`);
+      if (anexo) for (const d of docs) await sl.request('PATCH', `${d.objeto}(${Number(d.docEntry)})`, { AttachmentEntry: anexo });
+      if (anexo) ult.anexo = anexo;
       await sl.request('PATCH', `${SET.MOV}(${Number(m.DocEntry)})`, { U_DocTipo: docs.map((d) => d.tipo).join('+').slice(0, 20), U_DocEntryB1: ult.docEntry, U_DocNumB1: ult.docNum });
-      return { docEntry: ult.docEntry, docNum: ult.docNum, documentos: docs };
+      return { docEntry: ult.docEntry, docNum: ult.docNum, documentos: docs, anexo: ult.anexo || 0 };
     });
   }
 
@@ -208,6 +213,8 @@ export function createIntegrationService({ repos, audit }) {
         await sl.request('PATCH', `ServiceCalls(${Number(t.U_CallID)})`, body);
         return { docEntry: t.U_CallID, docNum: t.U_CallID };
       }
+      const anexo = await anexarFotos(sl, c0, t.U_Fotos, `ASTER-CHAMADO-${t.DocNum}`);
+      if (anexo) body.AttachmentEntry = anexo;
       const r = await sl.request('POST', 'ServiceCalls', { CustomerCode: t.U_CardCode, ...body });
       await sl.request('PATCH', `${SET.CHA}(${Number(t.DocEntry)})`, { U_CallID: r.ServiceCallID });
       return { docEntry: r.ServiceCallID, docNum: r.ServiceCallID };

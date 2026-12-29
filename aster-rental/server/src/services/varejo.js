@@ -4,6 +4,7 @@
 import { SET, CFG_DEFAULTS, RE1, RA1, RA2, RA3 } from '../b1/schema.js';
 import { calcularLocacao, periodo } from '../domain/varejo/calculo.js';
 import { gatewayDe } from './pagamentos.js';
+import { anexarFotos } from './anexos.js';
 import { validarFotos } from '../lib/fotos.js';
 import { badRequest, forbidden, notFound, conflict, agora, d10, round2, addDias, hoje } from '../lib/util.js';
 
@@ -451,6 +452,11 @@ export function createRetailService({ repos, audit, config }) {
         DocumentLines: r[RA2].map((l) => ({ ItemCode: l.U_ItemCode, Quantity: Number(l.U_Qtd), UnitPrice: Number(l.U_Preco), FreeText: l.U_Descr.slice(0, 100) })),
         ...(Number(loja?.U_Filial) ? { BPL_IDAssignedToInvoice: Number(loja.U_Filial) } : {}), ...(pct ? { DiscountPercent: pct } : {}) };
       if (tipoDoc === 'RAS') corpo.DocObjectCode = 'oInvoices';
+      // fotos da retirada e da devolução no documento (prova de avaria e de combustível)
+      const fotosRac = [...JSON.parse(r.U_FotosRet || '[]').map((f) => ({ ...f, legenda: `saida ${f.legenda || ''}` })),
+        ...JSON.parse(r.U_FotosDev || '[]').map((f) => ({ ...f, legenda: `devolucao ${f.legenda || ''}` }))];
+      const anexo = await anexarFotos(sl, c0, fotosRac, `ASTER-RAC-${r.DocNum}`);
+      if (anexo) corpo.AttachmentEntry = anexo;
       doc = await sl.request('POST', tipoDoc === 'RAS' ? 'Drafts' : 'Invoices', corpo);
       const rec = await sl.request('POST', 'IncomingPayments', { CardCode: r.U_CardCode, DocDate: d10(r.U_DtDev), U_SPS_RacEntry: r.DocEntry, U_SPS_TransId: pago.transId,
         ...(tipoDoc === 'FAT' ? { PaymentInvoices: [{ DocEntry: doc.DocEntry, SumApplied: total, InvoiceType: 'it_Invoice' }] } : {}),

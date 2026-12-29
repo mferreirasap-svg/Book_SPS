@@ -149,7 +149,7 @@ export const PARAMETROS = [
 for (const [k, mod] of [['ITEM_MULTA', 'MUL'], ['USAGE', 'LOC'], ['ITEM_SERVICO', 'PV'], ['ITEM_MO', 'MO'], ['MO_DOC_SEPARADO', 'MO'], ['VEI_FORNECEDOR', 'DOC'],
   ['VEI_CONTA', 'DOC'], ['OFI_DEP_PECAS', 'MAN'], ['OFI_DIM', 'MAN'], ['B1_FILIAL', 'LOC'], ['B1_SERIE_LOC', 'LOC'], ['B1_SERIE_SRV', 'PV'], ['B1_SERIE_REM', 'LOC'],
   ['B1_SERIE_RET', 'LOC'], ['B1_USAGE_SRV', 'PV'], ['B1_USAGE_REM', 'LOC'], ['B1_USAGE_RET', 'LOC'], ['B1_FORMA_PGTO', 'LOC'], ['B1_COND_PGTO', 'LOC'],
-  ['B1_VENDEDOR', 'LOC'], ['B1_REMESSA', 'LOC'], ['B1_DEP_PATIO', 'LOC'], ['B1_DEP_LOCACAO', 'LOC'], ['PV_SERVICECALL', 'PV'], ['PV_CALL_TIPO', 'PV'],
+  ['B1_VENDEDOR', 'LOC'], ['B1_REMESSA', 'LOC'], ['B1_ANEXOS', 'LOC'], ['B1_DEP_PATIO', 'LOC'], ['B1_DEP_LOCACAO', 'LOC'], ['PV_SERVICECALL', 'PV'], ['PV_CALL_TIPO', 'PV'],
   ['PV_CALL_ORIGEM', 'PV'], ['PV_CALL_PROBLEMA', 'PV'], ['PV_ATIVIDADE', 'PV'], ['PV_ATV_TIPO', 'PV'], ['VAR_DOC_B1', 'VAR'], ['VAR_ITEM_KM', 'VAR'],
   ['VAR_ITEM_HEX', 'VAR'], ['VAR_ITEM_COMB', 'VAR'], ['VAR_ITEM_RET', 'VAR'], ['VAR_ITEM_AVA', 'VAR'], ['VAR_ITEM_MULTA', 'VAR'], ['VAR_ITEM_PEDAGIO', 'VAR'], ['VAR_CARTAO_B1', 'VAR'], ['VAR_CONTA_PIX', 'VAR']]) {
   PARAMETROS.push({ k, mod, grupo: 'SAP B1', rotulo: k, tipo: 'b1', tela: 'b1' });

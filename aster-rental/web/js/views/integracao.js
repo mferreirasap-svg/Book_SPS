@@ -75,6 +75,8 @@ const CAMPOS = [
   { k: 'B1_COND_PGTO', l: 'Condição de pagamento padrão', lista: 'condicoes' },
   { k: 'B1_VENDEDOR', l: 'Vendedor padrão', lista: 'vendedores' },
   { k: 'ITEM_MULTA', l: 'Item de repasse de multa', tipo: 'item' },
+  { sec: 'Fotos como anexos do B1', txt: 'As fotos da entrega, da devolução, do chamado e da vistoria do varejo vão para a pasta de anexos do B1 (Attachments2) e ficam no documento nativo (aba Anexos). Exige a pasta de anexos configurada em Inicialização › Geral › Caminho.' },
+  { k: 'B1_ANEXOS', l: 'Enviar as fotos como anexo do documento', opcoes: { N: 'Não (fotos só no Áster)', S: 'Sim (Attachments2)' } },
   { sec: 'Remessa e retorno do bem', txt: 'O bem sai do estoque do B1 com o nº de série. A NF de remessa usa o "valor do bem" do cadastro do ativo; a devolução referencia a entrega original.' },
   { k: 'B1_REMESSA', l: 'Documento na entrega e na devolução', opcoes: DOM.remessa },
   { k: 'B1_DEP_PATIO', l: 'Depósito do pátio', lista: 'depositos' },

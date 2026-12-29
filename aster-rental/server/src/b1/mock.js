@@ -7,11 +7,11 @@ const DOC_SETS = new Set(['SPSLCTR', 'SPSLMOV', 'SPSLCHA', 'SPSLOS', 'SPSLRES', 
 const KEYS = {
   UserTablesMD: 'TableName', UserObjectsMD: 'Code', BusinessPartners: 'CardCode', Items: 'ItemCode', BusinessPlaces: 'BPLID',
   ServiceCalls: 'ServiceCallID', Activities: 'ActivityCode', EmployeesInfo: 'EmployeeID', Warehouses: 'WarehouseCode', NotaFiscalUsage: 'ID',
-  PaymentTermsTypes: 'GroupNumber', SalesPersons: 'SalesEmployeeCode', WizardPaymentMethods: 'PaymentMethodCode', SerialNumberDetails: 'DocEntry',
+  PaymentTermsTypes: 'GroupNumber', SalesPersons: 'SalesEmployeeCode', WizardPaymentMethods: 'PaymentMethodCode', SerialNumberDetails: 'DocEntry', Attachments2: 'AbsoluteEntry',
   UserFieldsMD: 'FieldID', ServiceCallStatus: 'StatusId', ServiceCallTypes: 'CallTypeID', ServiceCallOrigins: 'OriginID', ServiceCallProblemTypes: 'ProblemTypeID',
 };
 // Objetos nativos com chave numérica gerada pelo B1.
-const AUTO_KEY = new Set(['ServiceCalls', 'Activities', 'UserFieldsMD']);
+const AUTO_KEY = new Set(['ServiceCalls', 'Activities', 'UserFieldsMD', 'Attachments2']);
 const LINE_COLL = { DeliveryNotes: 'DocumentLines', Returns: 'DocumentLines', Drafts: 'DocumentLines', Orders: 'DocumentLines', Invoices: 'DocumentLines',
   StockTransfers: 'StockTransferLines', InventoryGenExits: 'DocumentLines', PurchaseOrders: 'DocumentLines', PurchaseInvoices: 'DocumentLines' };
 
@@ -346,6 +346,12 @@ export class MockServiceLayer {
 
   get(path, headers) {
     return this.request('GET', path, undefined, headers);
+  }
+
+  /** Simula o upload para a pasta de anexos: guarda só nome, extensão e tamanho (o arquivo fica no Áster). */
+  anexar(arquivos) {
+    if (!arquivos.length) fail(400, 'No file uploaded');
+    return this.request('POST', 'Attachments2', { Attachments2_Lines: arquivos.map((a) => ({ FileName: a.nome, FileExtension: a.ext, U_Tamanho: a.bytes.length })) });
   }
 
   async page(path, pageSize = 50) {

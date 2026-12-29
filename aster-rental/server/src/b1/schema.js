@@ -464,6 +464,7 @@ export const CFG_DEFAULTS = {
   B1_COND_PGTO: '',
   B1_VENDEDOR: '',
   B1_REMESSA: 'NAO',
+  B1_ANEXOS: 'N',
   B1_DEP_PATIO: '',
   B1_DEP_LOCACAO: '',
   PV_SERVICECALL: 'N',

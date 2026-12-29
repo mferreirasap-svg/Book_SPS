@@ -70,7 +70,7 @@ export class ServiceLayerClient {
       headers: { Cookie: s.cookie, ...headers },
     };
     if (body !== undefined) {
-      if (typeof body === 'string') init.body = body;
+      if (typeof body === 'string' || (typeof FormData !== 'undefined' && body instanceof FormData)) init.body = body;
       else {
         init.body = JSON.stringify(body);
         init.headers['Content-Type'] = 'application/json';
@@ -113,6 +113,13 @@ export class ServiceLayerClient {
 
   get(path, headers) {
     return this.request('GET', path, undefined, headers);
+  }
+
+  /** Anexos nativos: envia os arquivos (multipart) para a pasta de anexos do B1. Devolve o Attachments2 criado (AbsoluteEntry). */
+  anexar(arquivos) {
+    const form = new FormData();
+    for (const a of arquivos) form.append('files', new Blob([a.bytes], { type: a.tipo }), `${a.nome}.${a.ext}`);
+    return this.request('POST', 'Attachments2', form);
   }
 
   /** Página de resultados: { value, nextLink }. */
